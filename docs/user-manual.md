@@ -276,7 +276,10 @@ Actions:
   is short of and shows the refreshed material and loaded figures beside the stored ones, green
   when the price is the same or lower and red when it rose. Components covered by our free stock
   are kept at their stored price and reported as "In stock, kept".
-- **"Export BOM (.xlsx)"** downloads the priced BOM at the current build volume.
+- **"Export BOM (.xlsx)"** downloads the priced BOM at the current build volume. The
+  **Manufacturer** and **Mfr P/N** columns come from the part; when a part has neither, the
+  sheet shows its default supplier's name and order code there instead (the supplier flagged
+  default on the part, else its first supplier line), so orderable parts never export blank.
 - **"Convert to component"** turns an empty assembly back into a plain part.
 - **"Retire"**, **"Unretire"** and **"Delete"**: see *Retiring and deleting an assembly*.
 

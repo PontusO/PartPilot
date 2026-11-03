@@ -344,6 +344,35 @@ def test_export_enriches_lines_with_mfr_and_supplier_price(db):
     assert ws.cell(row=7, column=col_of["loaded_line"]).value == pytest.approx(1.95)  # Total loaded
 
 
+def test_export_falls_back_to_default_supplier_for_mfr_and_mpn(db):
+    """A part with no manufacturer / MPN of its own exports the default distributor's name and
+    order code in those columns, so the customer sheet never shows blanks for orderable parts.
+    A part that has its own manufacturer keeps it, even when a default supplier exists."""
+    from partpilot.web.features.catalog import repo as catrepo
+
+    asm = repo.create_assembly(db, {"part_no": "EXP-FB", "value": "Widget"})
+    # No mfr; two suppliers — the flagged default must win over the lower-id one.
+    bare = catrepo.create_part(db, part={"part_no": "BARE"}, supplier_lines=[
+        {"supplier_name": "Mouser", "supplier_pno": "M-111", "unit_price": 0.9, "reel_qty": 1},
+        {"supplier_name": "Digi-Key", "supplier_pno": "DK-222", "unit_price": 1.0, "reel_qty": 1,
+         "is_default": True},
+    ])
+    # Own mfr set — supplier must not override it.
+    own = catrepo.create_part(db, part={"part_no": "OWN", "mfr_name": "ACME", "mfr_pno": "ACME-9"},
+                              supplier_lines=[{"supplier_name": "Digi-Key", "supplier_pno": "DK-333",
+                                               "unit_price": 1.0, "reel_qty": 1, "is_default": True}])
+    # No mfr and no supplier at all — stays blank.
+    none = catrepo.create_part(db, part={"part_no": "NONE"}, supplier_lines=[])
+    for pid in (bare, own, none):
+        repo.add_bom_line(db, asm, pid, 1, "")
+
+    lines = {ln["child_part_no"]: ln for ln in repo.get_assembly_for_export(db, asm)["lines"]}
+    assert lines["BARE"]["child_mfr_name"] == "Digi-Key"
+    assert lines["BARE"]["child_mfr_pno"] == "DK-222"
+    assert lines["OWN"]["child_mfr_name"] == "ACME" and lines["OWN"]["child_mfr_pno"] == "ACME-9"
+    assert lines["NONE"]["child_mfr_name"] is None and lines["NONE"]["child_mfr_pno"] is None
+
+
 def test_export_sell_price_is_volume_aware(db):
     """A component's loaded cost tier is picked by (qty_per x build volume); the export charges that
     loaded cost (material × overhead) for the parts — no manufacturing margin."""

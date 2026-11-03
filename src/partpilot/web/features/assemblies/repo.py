@@ -120,8 +120,9 @@ def get_assembly_for_export(
     db: Database, part_id: int, *, build_qty: int = 1, default_markup: float = 1.30,
 ) -> dict | None:
     """Like :func:`get_assembly` but enriched for the customer-facing xlsx export: each line also
-    carries manufacturer, description, the part's best supplier unit price (default supplier if
-    flagged, else the cheapest), and — priced at ``build_qty`` — the LOADED cost of the part
+    carries manufacturer and MPN (falling back to the default distributor's name and order code
+    when the part has none of its own), description, the part's best supplier unit price (default
+    supplier if flagged, else the cheapest), and — priced at ``build_qty`` — the LOADED cost of the part
     (``loaded_unit`` per piece and ``loaded_line`` per board = material × overhead). That loaded cost
     is what the customer is charged for the parts — the manufacturing margin (profit) lives on the
     build, not on the parts, so it is NOT applied here. ``loaded_total`` is the product's per-board
@@ -138,8 +139,10 @@ def get_assembly_for_export(
             """SELECT b.id, b.qty_per, b.refdes, b.line_no, b.comments,
                       c.id AS child_id, c.part_no AS child_part_no, c.value AS child_value,
                       c.description AS child_description, c.kind AS child_kind,
-                      c.category AS child_category, c.mfr_name AS child_mfr_name,
-                      c.mfr_pno AS child_mfr_pno, c.unit_cost AS child_unit_cost,
+                      c.category AS child_category,
+                      COALESCE(NULLIF(TRIM(c.mfr_name), ''), ds.name) AS child_mfr_name,
+                      COALESCE(NULLIF(TRIM(c.mfr_pno), ''), dps.supplier_pno) AS child_mfr_pno,
+                      c.unit_cost AS child_unit_cost,
                       c.exclude_from_bom_cost AS exclude_from_bom_cost,
                       (SELECT ps.price_per_uom / NULLIF(ps.qty_per_uom, 0)
                          FROM part_suppliers ps
@@ -149,6 +152,12 @@ def get_assembly_for_export(
                                  ps.price_per_uom / NULLIF(ps.qty_per_uom, 0) ASC
                         LIMIT 1) AS child_supplier_price
                FROM bom_lines b JOIN parts c ON c.id = b.child_id
+               -- Default distributor (flagged default, else lowest id — same rule as the parts
+               -- list): stands in for Manufacturer / Mfr P/N when the part has none of its own.
+               LEFT JOIN part_suppliers dps ON dps.id = (
+                    SELECT x.id FROM part_suppliers x WHERE x.part_id = c.id
+                    ORDER BY x.is_default DESC, x.id LIMIT 1)
+               LEFT JOIN contacts ds ON ds.id = dps.supplier_id
                WHERE b.parent_id = ?
                ORDER BY COALESCE(b.line_no, 1e9), b.id""",
             (part_id,),
