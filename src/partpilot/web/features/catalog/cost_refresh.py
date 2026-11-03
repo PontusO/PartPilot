@@ -89,6 +89,44 @@ def fetch_offer_breaks(clients, supplier_name: str | None, supplier_pno: str | N
     return cut, reel
 
 
+def _match_strict(candidates: list, supplier_pno: str):
+    """The candidate whose distributor P/N (cut-tape or reel) — or, failing that, whose MPN — is
+    exactly the offer's supplier P/N. Unlike :func:`_match` there is NO first-result fallback: a
+    wrong manufacturer on a customer document is worse than a blank."""
+    n = _norm(supplier_pno)
+    for c in candidates:
+        if n and (_norm(c.dk_part_number) == n or _norm(c.reel_part_number) == n):
+            return c
+    for c in candidates:
+        if n and _norm(c.mpn) == n:
+            return c
+    return None
+
+
+def fetch_offer_identity(clients, supplier_name: str | None, supplier_pno: str | None):
+    """Ask the distributor who makes one supplier offer: ``(manufacturer, mpn)`` as the distributor
+    reports them for exactly that order code, or ``None`` when it can't be established — not a
+    Digi-Key/Mouser supplier, that distributor isn't configured, no supplier P/N, the lookup fails,
+    or no result carries that exact part number. ``clients`` is the ``(dk, mo)`` tuple from
+    :func:`build_clients`. Used by the BOM export for parts that carry no manufacturer of their own."""
+    dk, mo = clients
+    dist = _distributor_of(supplier_name)
+    pno = (supplier_pno or "").strip()
+    if dist is None or not pno:
+        return None
+    client = dk if dist == "digikey" else mo
+    if client is None:
+        return None
+    try:
+        candidates = client.keyword_search(pno, limit=5)
+    except Exception:                          # network / auth / rate-limit
+        return None
+    cand = _match_strict(candidates, pno)
+    if cand is None or not (cand.manufacturer or cand.mpn):
+        return None
+    return (cand.manufacturer or None, cand.mpn or None)
+
+
 def refresh_cost_tiers(db: Database, part_id: int, clients=None) -> dict:
     """Refresh cost tiers for every Digi-Key/Mouser offer on the part. Returns
     ``{"updated": [...], "skipped": [...], "errors": [...]}`` of human-readable lines. Pass a prebuilt

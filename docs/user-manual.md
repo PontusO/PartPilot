@@ -277,9 +277,13 @@ Actions:
   when the price is the same or lower and red when it rose. Components covered by our free stock
   are kept at their stored price and reported as "In stock, kept".
 - **"Export BOM (.xlsx)"** downloads the priced BOM at the current build volume. The
-  **Manufacturer** and **Mfr P/N** columns come from the part; when a part has neither, the
-  sheet shows its default supplier's name and order code there instead (the supplier flagged
-  default on the part, else its first supplier line), so orderable parts never export blank.
+  **Manufacturer** and **Mfr P/N** columns come from the part. A part that has neither (a generic
+  part that several equivalent makers satisfy) is identified live through its **default** supplier:
+  Digi-Key or Mouser is asked for the order code on the supplier line flagged default, and the
+  manufacturer and MPN they report for exactly that part number are written in the sheet. Nothing
+  is stored on the part. The columns stay blank when there is no default supplier line, the default
+  supplier is not Digi-Key or Mouser, the distributor does not know the part number, or the lookup
+  fails — never a guess.
 - **"Convert to component"** turns an empty assembly back into a plain part.
 - **"Retire"**, **"Unretire"** and **"Delete"**: see *Retiring and deleting an assembly*.
 

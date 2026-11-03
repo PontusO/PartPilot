@@ -118,15 +118,22 @@ def get_assembly(db: Database, part_id: int, build_qty: int = 1) -> dict | None:
 
 def get_assembly_for_export(
     db: Database, part_id: int, *, build_qty: int = 1, default_markup: float = 1.30,
+    identity_lookup=None,
 ) -> dict | None:
     """Like :func:`get_assembly` but enriched for the customer-facing xlsx export: each line also
-    carries manufacturer and MPN (falling back to the default distributor's name and order code
-    when the part has none of its own), description, the part's best supplier unit price (default
+    carries manufacturer and MPN, description, the part's best supplier unit price (default
     supplier if flagged, else the cheapest), and — priced at ``build_qty`` — the LOADED cost of the part
     (``loaded_unit`` per piece and ``loaded_line`` per board = material × overhead). That loaded cost
     is what the customer is charged for the parts — the manufacturing margin (profit) lives on the
     build, not on the parts, so it is NOT applied here. ``loaded_total`` is the product's per-board
-    loaded parts cost at that volume. Used only by the export route."""
+    loaded parts cost at that volume. Used only by the export route.
+
+    Manufacturer / MPN: a part that has neither of its own (generic parts that several equivalent
+    makers satisfy) is identified live through its **default** supplier — the offer flagged default,
+    never another offer — when ``identity_lookup(supplier_name, supplier_pno)`` is given (see
+    ``catalog.cost_refresh.fetch_offer_identity``). It returns ``(manufacturer, mpn)`` from the
+    distributor for exactly that order code, or ``None``, in which case the columns stay blank. The
+    result is not written back to the part."""
     from ..catalog import pricing
     with db.connect() as conn:
         head = conn.execute(
@@ -140,8 +147,8 @@ def get_assembly_for_export(
                       c.id AS child_id, c.part_no AS child_part_no, c.value AS child_value,
                       c.description AS child_description, c.kind AS child_kind,
                       c.category AS child_category,
-                      COALESCE(NULLIF(TRIM(c.mfr_name), ''), ds.name) AS child_mfr_name,
-                      COALESCE(NULLIF(TRIM(c.mfr_pno), ''), dps.supplier_pno) AS child_mfr_pno,
+                      c.mfr_name AS child_mfr_name, c.mfr_pno AS child_mfr_pno,
+                      ds.name AS default_supplier_name, dps.supplier_pno AS default_supplier_pno,
                       c.unit_cost AS child_unit_cost,
                       c.exclude_from_bom_cost AS exclude_from_bom_cost,
                       (SELECT ps.price_per_uom / NULLIF(ps.qty_per_uom, 0)
@@ -152,19 +159,22 @@ def get_assembly_for_export(
                                  ps.price_per_uom / NULLIF(ps.qty_per_uom, 0) ASC
                         LIMIT 1) AS child_supplier_price
                FROM bom_lines b JOIN parts c ON c.id = b.child_id
-               -- Default distributor (flagged default, else lowest id — same rule as the parts
-               -- list): stands in for Manufacturer / Mfr P/N when the part has none of its own.
+               -- The offer flagged default (only that one): the distributor asked who makes the
+               -- part when the part itself names no manufacturer / MPN.
                LEFT JOIN part_suppliers dps ON dps.id = (
-                    SELECT x.id FROM part_suppliers x WHERE x.part_id = c.id
-                    ORDER BY x.is_default DESC, x.id LIMIT 1)
+                    SELECT x.id FROM part_suppliers x
+                     WHERE x.part_id = c.id AND x.is_default = 1
+                     ORDER BY x.id LIMIT 1)
                LEFT JOIN contacts ds ON ds.id = dps.supplier_id
                WHERE b.parent_id = ?
                ORDER BY COALESCE(b.line_no, 1e9), b.id""",
             (part_id,),
         )]
+        identity_cache: dict = {}        # (supplier, pno) -> result; a part used twice asks once
         for ln in lines:
             qty_per = ln["qty_per"] or 0
             ln["exclude_from_bom_cost"] = bool(ln["exclude_from_bom_cost"])
+            _fill_identity_from_default_supplier(ln, identity_lookup, identity_cache)
             need = qty_per * build_qty          # total quantity of this child the build consumes
             # Material at the SAME cost-tier / volume basis as the on-screen BOM (and as the sell
             # price below), so material → loaded → sell stay proportional across the export.
@@ -186,6 +196,34 @@ def get_assembly_for_export(
         assembly["loaded_total"] = sum(ln["loaded_line"] for ln in lines
                                        if ln["loaded_line"] is not None and not ln["exclude_from_bom_cost"])
     return assembly
+
+
+def _fill_identity_from_default_supplier(ln: dict, identity_lookup, cache: dict) -> None:
+    """Fill a blank ``child_mfr_name`` / ``child_mfr_pno`` from the distributor's answer for the
+    line's default-supplier order code. Only the blank field(s) are filled; a part's own values win.
+    No-op without a lookup, a default supplier, or an answer."""
+    has_mfr = bool((ln.get("child_mfr_name") or "").strip())
+    has_mpn = bool((ln.get("child_mfr_pno") or "").strip())
+    if has_mfr and has_mpn:
+        return
+    if not has_mfr:
+        ln["child_mfr_name"] = None
+    if not has_mpn:
+        ln["child_mfr_pno"] = None
+    name, pno = ln.get("default_supplier_name"), (ln.get("default_supplier_pno") or "").strip()
+    if identity_lookup is None or not name or not pno:
+        return
+    key = (name, pno)
+    if key not in cache:
+        cache[key] = identity_lookup(name, pno)
+    found = cache[key]
+    if not found:
+        return
+    mfr, mpn = found
+    if not has_mfr and mfr:
+        ln["child_mfr_name"] = mfr
+    if not has_mpn and mpn:
+        ln["child_mfr_pno"] = mpn
 
 
 # ---- build-cost estimate (refresh distributor prices for what we'd buy, then roll up) ----

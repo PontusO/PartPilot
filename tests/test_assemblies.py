@@ -344,33 +344,90 @@ def test_export_enriches_lines_with_mfr_and_supplier_price(db):
     assert ws.cell(row=7, column=col_of["loaded_line"]).value == pytest.approx(1.95)  # Total loaded
 
 
-def test_export_falls_back_to_default_supplier_for_mfr_and_mpn(db):
-    """A part with no manufacturer / MPN of its own exports the default distributor's name and
-    order code in those columns, so the customer sheet never shows blanks for orderable parts.
-    A part that has its own manufacturer keeps it, even when a default supplier exists."""
+def test_export_identifies_unnamed_parts_via_default_supplier_lookup(db):
+    """A part with no manufacturer / MPN of its own is identified by asking the distributor about
+    its DEFAULT supplier's order code (never another offer); a part with its own manufacturer keeps
+    it; with no default supplier or no answer the columns stay blank — never the distributor name."""
     from partpilot.web.features.catalog import repo as catrepo
 
     asm = repo.create_assembly(db, {"part_no": "EXP-FB", "value": "Widget"})
-    # No mfr; two suppliers — the flagged default must win over the lower-id one.
+    # No mfr; Mouser is the lower-id offer but Digi-Key is flagged default -> only DK is asked.
     bare = catrepo.create_part(db, part={"part_no": "BARE"}, supplier_lines=[
         {"supplier_name": "Mouser", "supplier_pno": "M-111", "unit_price": 0.9, "reel_qty": 1},
         {"supplier_name": "Digi-Key", "supplier_pno": "DK-222", "unit_price": 1.0, "reel_qty": 1,
          "is_default": True},
     ])
-    # Own mfr set — supplier must not override it.
     own = catrepo.create_part(db, part={"part_no": "OWN", "mfr_name": "ACME", "mfr_pno": "ACME-9"},
                               supplier_lines=[{"supplier_name": "Digi-Key", "supplier_pno": "DK-333",
                                                "unit_price": 1.0, "reel_qty": 1, "is_default": True}])
-    # No mfr and no supplier at all — stays blank.
-    none = catrepo.create_part(db, part={"part_no": "NONE"}, supplier_lines=[])
-    for pid in (bare, own, none):
+    # No mfr and only a non-default offer -> nothing to ask.
+    nodef = catrepo.create_part(db, part={"part_no": "NODEF"}, supplier_lines=[
+        {"supplier_name": "Digi-Key", "supplier_pno": "DK-444", "unit_price": 1.0, "reel_qty": 1}])
+    # No mfr, default offer, but the distributor can't confirm it -> blank.
+    unknown = catrepo.create_part(db, part={"part_no": "UNK"}, supplier_lines=[
+        {"supplier_name": "Digi-Key", "supplier_pno": "DK-555", "unit_price": 1.0, "reel_qty": 1,
+         "is_default": True}])
+    for pid in (bare, own, nodef, unknown):
         repo.add_bom_line(db, asm, pid, 1, "")
+    repo.add_bom_line(db, asm, bare, 2, "C9")          # used twice -> asked once
 
-    lines = {ln["child_part_no"]: ln for ln in repo.get_assembly_for_export(db, asm)["lines"]}
-    assert lines["BARE"]["child_mfr_name"] == "Digi-Key"
-    assert lines["BARE"]["child_mfr_pno"] == "DK-222"
-    assert lines["OWN"]["child_mfr_name"] == "ACME" and lines["OWN"]["child_mfr_pno"] == "ACME-9"
-    assert lines["NONE"]["child_mfr_name"] is None and lines["NONE"]["child_mfr_pno"] is None
+    asked = []
+    def lookup(name, pno):
+        asked.append((name, pno))
+        return ("Yageo", "RC0402FR-0710KL") if pno == "DK-222" else None
+
+    a = repo.get_assembly_for_export(db, asm, identity_lookup=lookup)
+    by = {}
+    for ln in a["lines"]:
+        by.setdefault(ln["child_part_no"], ln)
+    assert by["BARE"]["child_mfr_name"] == "Yageo"
+    assert by["BARE"]["child_mfr_pno"] == "RC0402FR-0710KL"
+    assert by["OWN"]["child_mfr_name"] == "ACME" and by["OWN"]["child_mfr_pno"] == "ACME-9"
+    assert by["NODEF"]["child_mfr_name"] is None and by["NODEF"]["child_mfr_pno"] is None
+    assert by["UNK"]["child_mfr_name"] is None and by["UNK"]["child_mfr_pno"] is None
+    assert sorted(asked) == [("Digi-Key", "DK-222"), ("Digi-Key", "DK-555")]
+
+    # Without a lookup (plain DB call) nothing is invented.
+    plain = {ln["child_part_no"]: ln for ln in repo.get_assembly_for_export(db, asm)["lines"]}
+    assert plain["BARE"]["child_mfr_name"] is None and plain["BARE"]["child_mfr_pno"] is None
+
+
+def test_fetch_offer_identity_requires_exact_part_number_match():
+    """The distributor's answer is trusted only when a result carries exactly the offer's order
+    code (cut-tape or reel P/N, else MPN) — no first-result fallback, no non-distributor suppliers."""
+    from partpilot.models import Candidate
+    from partpilot.web.features.catalog import cost_refresh
+
+    class FakeDK:
+        def __init__(self):
+            self.calls = []
+        def keyword_search(self, kw, limit=5):
+            self.calls.append(kw)
+            return [
+                Candidate(supplier="Digi-Key", mpn="OTHER-1", manufacturer="Other Co",
+                          dk_part_number="OTHER-1-ND"),
+                Candidate(supplier="Digi-Key", mpn="RC0402FR-0710KL", manufacturer="Yageo",
+                          dk_part_number="311-10KLRCT-ND", reel_part_number="311-10KLRTR-ND"),
+            ]
+
+    dk = FakeDK()
+    clients = (dk, None)
+    assert cost_refresh.fetch_offer_identity(clients, "Digi-Key", "311-10KLRCT-ND") == \
+        ("Yageo", "RC0402FR-0710KL")
+    assert cost_refresh.fetch_offer_identity(clients, "DigiKey", "311-10klrtr-nd") == \
+        ("Yageo", "RC0402FR-0710KL")                        # reel P/N, case/punctuation-insensitive
+    assert cost_refresh.fetch_offer_identity(clients, "Digi-Key", "RC0402FR-0710KL") == \
+        ("Yageo", "RC0402FR-0710KL")                        # offer keyed by MPN
+    assert cost_refresh.fetch_offer_identity(clients, "Digi-Key", "NO-SUCH-ND") is None
+    assert cost_refresh.fetch_offer_identity(clients, "Local Shop", "X-1") is None
+    assert cost_refresh.fetch_offer_identity(clients, "Mouser", "M-1") is None   # not configured
+    assert cost_refresh.fetch_offer_identity(clients, "Digi-Key", "") is None
+    assert "M-1" not in dk.calls and "X-1" not in dk.calls
+
+    class Failing:
+        def keyword_search(self, kw, limit=5):
+            raise RuntimeError("boom")
+    assert cost_refresh.fetch_offer_identity((Failing(), None), "Digi-Key", "311-10KLRCT-ND") is None
 
 
 def test_export_sell_price_is_volume_aware(db):
@@ -418,7 +475,7 @@ def test_export_returns_none_for_missing_assembly(db):
     assert repo.get_assembly_for_export(db, 99999) is None
 
 
-def test_export_route_downloads_xlsx(tmp_path):
+def test_export_route_downloads_xlsx(tmp_path, monkeypatch):
     from io import BytesIO
 
     from fastapi.testclient import TestClient
@@ -437,6 +494,8 @@ def test_export_route_downloads_xlsx(tmp_path):
     client = TestClient(app)
     client.post("/login", data={"username": "buyer1", "password": "pw"}, follow_redirects=False)
 
+    from partpilot.web.features.catalog import cost_refresh
+    monkeypatch.setattr(cost_refresh, "build_clients", lambda: (None, None))  # never live
     resp = client.get(f"/assemblies/{asm}/export.xlsx")
     assert resp.status_code == 200
     assert resp.headers["content-type"] == \

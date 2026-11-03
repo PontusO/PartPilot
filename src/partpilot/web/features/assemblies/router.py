@@ -325,12 +325,18 @@ def export_assembly_xlsx(request: Request, part_id: int, build_qty: int = 1):
 
     ``build_qty`` sets the manufacturing volume that selects each component's cost/loaded price tier."""
     require_user(request)
+    from functools import partial
+
+    from ..catalog import cost_refresh
     from ..setup import repo as setup_repo
 
     db = request.app.state.database
     build_qty = max(1, build_qty)
     markup = setup_repo.get_default_markup(db)
-    assembly = repo.get_assembly_for_export(db, part_id, build_qty=build_qty, default_markup=markup)
+    # Parts without a manufacturer of their own are identified live via their default distributor.
+    lookup = partial(cost_refresh.fetch_offer_identity, cost_refresh.build_clients())
+    assembly = repo.get_assembly_for_export(db, part_id, build_qty=build_qty, default_markup=markup,
+                                            identity_lookup=lookup)
     if assembly is None:
         return HTMLResponse("Assembly not found.", status_code=404)
     data = export_xlsx.workbook_bytes(assembly)
