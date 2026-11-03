@@ -334,7 +334,7 @@ def test_export_enriches_lines_with_mfr_and_supplier_price(db):
     assert ws["A1"].value == "EXP-ASM  rev B"
     assert ws["A4"].value == "Build volume: 1"
     header = [c.value for c in ws[5]]
-    assert header[:3] == ["#", "Qty/board", "Part #"]
+    assert header[:5] == ["#", "Qty/board", "Part #", "Supplier", "Manufacturer"]
     assert "Loaded/unit" in header and "Loaded line" in header
     # data row 6, then total row 7
     row6 = {c.value for c in ws[6]}
@@ -382,14 +382,32 @@ def test_export_identifies_unnamed_parts_via_default_supplier_lookup(db):
         by.setdefault(ln["child_part_no"], ln)
     assert by["BARE"]["child_mfr_name"] == "Yageo"
     assert by["BARE"]["child_mfr_pno"] == "RC0402FR-0710KL"
+    assert by["BARE"]["default_supplier_name"] == "Digi-Key"       # the sheet's Supplier column
     assert by["OWN"]["child_mfr_name"] == "ACME" and by["OWN"]["child_mfr_pno"] == "ACME-9"
     assert by["NODEF"]["child_mfr_name"] is None and by["NODEF"]["child_mfr_pno"] is None
-    assert by["UNK"]["child_mfr_name"] is None and by["UNK"]["child_mfr_pno"] is None
+    assert by["NODEF"]["default_supplier_name"] is None
+    # Not identified -> Manufacturer stays blank, Mfr P/N carries the default supplier's order code.
+    assert by["UNK"]["child_mfr_name"] is None and by["UNK"]["child_mfr_pno"] == "DK-555"
     assert sorted(asked) == [("Digi-Key", "DK-222"), ("Digi-Key", "DK-555")]
 
-    # Without a lookup (plain DB call) nothing is invented.
+    # A non-API default supplier (LCSC) is never asked; its order code still fills Mfr P/N.
+    lcsc = catrepo.create_part(db, part={"part_no": "CL05A225MQ5NSNC"}, supplier_lines=[
+        {"supplier_name": "Digikey", "supplier_pno": "1276-1471-2-ND", "unit_price": 1.0, "reel_qty": 1},
+        {"supplier_name": "LCSC Electronics", "supplier_pno": "C12530", "unit_price": 0.5,
+         "reel_qty": 1, "is_default": True}])
+    repo.add_bom_line(db, asm, lcsc, 1, "C20")
+    asked.clear()
+    from partpilot.web.features.catalog import cost_refresh
+    live = {ln["child_part_no"]: ln for ln in repo.get_assembly_for_export(
+        db, asm, identity_lookup=lambda n, p: cost_refresh.fetch_offer_identity((None, None), n, p)
+    )["lines"]}
+    assert live["CL05A225MQ5NSNC"]["default_supplier_name"] == "LCSC Electronics"
+    assert live["CL05A225MQ5NSNC"]["child_mfr_name"] is None
+    assert live["CL05A225MQ5NSNC"]["child_mfr_pno"] == "C12530"
+
+    # Without a lookup (plain DB call) no manufacturer is invented; the order code still shows.
     plain = {ln["child_part_no"]: ln for ln in repo.get_assembly_for_export(db, asm)["lines"]}
-    assert plain["BARE"]["child_mfr_name"] is None and plain["BARE"]["child_mfr_pno"] is None
+    assert plain["BARE"]["child_mfr_name"] is None and plain["BARE"]["child_mfr_pno"] == "DK-222"
 
 
 def test_fetch_offer_identity_requires_exact_part_number_match():

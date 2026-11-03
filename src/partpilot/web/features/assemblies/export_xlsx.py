@@ -18,6 +18,7 @@ COLUMNS = [
     ("#", "line_no", False),
     ("Qty/board", "qty_per", False),
     ("Part #", "child_part_no", False),
+    ("Supplier", "default_supplier_name", False),
     ("Manufacturer", "child_mfr_name", False),
     ("Mfr P/N", "child_mfr_pno", False),
     ("Description", "child_description", False),

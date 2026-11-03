@@ -81,7 +81,9 @@
                oninput="this.dataset.skip='';"
                onchange="if(this.dataset.skip==='1'){this.dataset.skip='';return;} this.form.submit();"></label>
       <button type="submit" class="act-btn" formaction="/assemblies/{{ a.id }}/export.xlsx"
-              onmousedown="document.getElementById('buildQty').dataset.skip='1';">Export BOM (.xlsx)</button>
+              onmousedown="document.getElementById('buildQty').dataset.skip='1';"
+              onclick="exportBom(event)"
+              title="Download the priced BOM; parts without a manufacturer are identified via their default distributor, which takes a while">Export BOM (.xlsx)</button>
       {% if can_edit %}
       <button type="submit" class="act-btn" formaction="/assemblies/{{ a.id }}/estimate" formmethod="post"
               onmousedown="document.getElementById('buildQty').dataset.skip='1';"
@@ -410,4 +412,36 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAdd(); });
 </script>
 {% endif %}
+
+<div id="overlay">
+  <div class="spin"></div>
+  <div>Generating BOM… identifying parts with Digi-Key/Mouser. This can take a minute.</div>
+</div>
+<script>
+  // Export runs through fetch so the overlay can show while the server asks the distributors about
+  // every unnamed part, then hide once the file has arrived. Without JS the form's formaction still
+  // downloads the file directly.
+  async function exportBom(ev) {
+    ev.preventDefault();
+    const qty = document.getElementById('buildQty').value || 1;
+    const url = '/assemblies/{{ a.id }}/export.xlsx?build_qty=' + encodeURIComponent(qty);
+    const overlay = document.getElementById('overlay');
+    overlay.style.display = 'flex';
+    try {
+      const resp = await fetch(url, {credentials: 'same-origin'});
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const blob = await resp.blob();
+      const m = (resp.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = m ? m[1] : 'BOM.xlsx';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } catch (err) {
+      alert('BOM export failed: ' + err.message);
+    } finally {
+      overlay.style.display = 'none';
+    }
+  }
+</script>
 {% endblock %}

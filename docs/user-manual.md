@@ -276,14 +276,16 @@ Actions:
   is short of and shows the refreshed material and loaded figures beside the stored ones, green
   when the price is the same or lower and red when it rose. Components covered by our free stock
   are kept at their stored price and reported as "In stock, kept".
-- **"Export BOM (.xlsx)"** downloads the priced BOM at the current build volume. The
-  **Manufacturer** and **Mfr P/N** columns come from the part. A part that has neither (a generic
-  part that several equivalent makers satisfy) is identified live through its **default** supplier:
-  Digi-Key or Mouser is asked for the order code on the supplier line flagged default, and the
-  manufacturer and MPN they report for exactly that part number are written in the sheet. Nothing
-  is stored on the part. The columns stay blank when there is no default supplier line, the default
-  supplier is not Digi-Key or Mouser, the distributor does not know the part number, or the lookup
-  fails — never a guess.
+- **"Export BOM (.xlsx)"** downloads the priced BOM at the current build volume. A
+  "Generating BOM…" overlay shows while the file is prepared, which can take a minute. The
+  **Supplier** column names each part's default supplier (the supplier line flagged default; blank
+  when none is flagged). **Manufacturer** and **Mfr P/N** come from the part. A part that has
+  neither (a generic part that several equivalent makers satisfy) is identified live through that
+  default supplier: Digi-Key or Mouser is asked for its order code, and the manufacturer and MPN
+  they report for exactly that part number are written in the sheet. Nothing is stored on the part.
+  When the part cannot be identified — no default supplier, a default supplier without an API such
+  as LCSC or Farnell, an unknown order code, or a failed lookup — **Manufacturer** stays blank (never
+  a guess) and **Mfr P/N** carries the default supplier's order code so the line stays orderable.
 - **"Convert to component"** turns an empty assembly back into a plain part.
 - **"Retire"**, **"Unretire"** and **"Delete"**: see *Retiring and deleting an assembly*.
 

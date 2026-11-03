@@ -251,6 +251,13 @@ the same height (2.5rem) and radius (9px)** regardless of whether it's an `<a>`,
   `badge muted` **Retired** in its `<h1>` and as a `retired` pill on BOM and work-order lines that
   still reference it. Lists hide retired rows behind a **Show retired** checkbox that re-submits the
   filter form (same pattern as "Normally stocked only").
+- **2026-11-03** — **Busy overlay for slow downloads.** A download that takes more than a moment
+  (first use: **"Export BOM (.xlsx)"** on the assembly page, which queries Digi-Key/Mouser per
+  unnamed part) shows the shared `#overlay` + `.spin` from `base.html` (the same one the BOM
+  importer uses) with one sentence saying what is happening and that it can take a minute. The
+  button keeps its `formaction` (no-JS fallback) and an `onclick` handler fetches the file, saves
+  it through a temporary `<a download>`, and hides the overlay in `finally`; a failure shows a
+  plain `alert()`. Do not invent per-page spinners.
 - **2026-10-20** — **Setup-tool shortcuts.** A page may offer a shortcut into a Setup tool as a
   normal blue button (`.act-btn` in an `.act-bar`, or `button.ghost` in an in-form button row),
   gated in the template on `current_user.role == 'admin'` (the tool's own role) — never the grey

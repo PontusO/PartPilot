@@ -133,7 +133,10 @@ def get_assembly_for_export(
     never another offer — when ``identity_lookup(supplier_name, supplier_pno)`` is given (see
     ``catalog.cost_refresh.fetch_offer_identity``). It returns ``(manufacturer, mpn)`` from the
     distributor for exactly that order code, or ``None``, in which case the columns stay blank. The
-    result is not written back to the part."""
+    result is not written back to the part. Every line also carries ``default_supplier_name`` /
+    ``default_supplier_pno`` (the sheet's Supplier column); when the distributor could not identify
+    the part — not Digi-Key/Mouser (e.g. LCSC), unknown order code, lookup failed — a blank Mfr P/N
+    takes the default supplier's order code so the line is still orderable from the sheet."""
     from ..catalog import pricing
     with db.connect() as conn:
         head = conn.execute(
@@ -201,7 +204,8 @@ def get_assembly_for_export(
 def _fill_identity_from_default_supplier(ln: dict, identity_lookup, cache: dict) -> None:
     """Fill a blank ``child_mfr_name`` / ``child_mfr_pno`` from the distributor's answer for the
     line's default-supplier order code. Only the blank field(s) are filled; a part's own values win.
-    No-op without a lookup, a default supplier, or an answer."""
+    When there is no answer (no lookup, non-API supplier, unknown code, failure) a blank Mfr P/N
+    falls back to the default supplier's order code; Manufacturer is never guessed."""
     has_mfr = bool((ln.get("child_mfr_name") or "").strip())
     has_mpn = bool((ln.get("child_mfr_pno") or "").strip())
     if has_mfr and has_mpn:
@@ -211,19 +215,17 @@ def _fill_identity_from_default_supplier(ln: dict, identity_lookup, cache: dict)
     if not has_mpn:
         ln["child_mfr_pno"] = None
     name, pno = ln.get("default_supplier_name"), (ln.get("default_supplier_pno") or "").strip()
-    if identity_lookup is None or not name or not pno:
-        return
-    key = (name, pno)
-    if key not in cache:
-        cache[key] = identity_lookup(name, pno)
-    found = cache[key]
-    if not found:
-        return
-    mfr, mpn = found
+    found = None
+    if identity_lookup is not None and name and pno:
+        key = (name, pno)
+        if key not in cache:
+            cache[key] = identity_lookup(name, pno)
+        found = cache[key]
+    mfr, mpn = found if found else (None, None)
     if not has_mfr and mfr:
         ln["child_mfr_name"] = mfr
-    if not has_mpn and mpn:
-        ln["child_mfr_pno"] = mpn
+    if not has_mpn:
+        ln["child_mfr_pno"] = mpn or pno or None
 
 
 # ---- build-cost estimate (refresh distributor prices for what we'd buy, then roll up) ----
