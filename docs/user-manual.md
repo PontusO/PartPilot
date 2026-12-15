@@ -813,7 +813,9 @@ allocated by hand in the Article Register).
 
 Press **"Raise change request"** on a document page or on a family page. The head is pre-filled
 (project, customer, iLabs contact, date). Fill in **Raised by**, **Priority**, **Decision needed
-by**, **Contract reference**, **Title**, the affected baseline documents and the section 1 texts.
+by**, **Contract reference**, **Title** (one line, at most 150 characters), the affected baseline
+documents (each document once; several sections go in one row) and the section 1 texts. **Title**,
+**Requested change** and **Raised by** are required; dates are entered as YYYY-MM-DD.
 
 Saving generates the CR form (Word) as revision **A**. Later states of the form are added with
 **Upload new revision**. The **Change request** panel on the document page shows the registered
