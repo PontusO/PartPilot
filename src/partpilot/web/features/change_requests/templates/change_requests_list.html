@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Change requests · PartPilot{% endblock %}
+{% block content %}
+<div class="panel">
+  <h1>Change requests</h1>
+  <p class="note">Class 60 — one request per change to a frozen baseline, numbered inside the
+    product's family. The form itself lives on the document page.</p>
+
+  <div class="act-bar">
+    {% if can_edit %}<a href="/change-requests/start" class="act-btn">Raise change request</a>{% endif %}
+    <a href="/documents" class="act-btn secondary">Documents</a>
+  </div>
+
+  <form method="get" action="/change-requests"
+        style="display:flex; gap:.6rem; flex-wrap:wrap; align-items:flex-end; margin-bottom:1rem;">
+    <label class="check" style="margin-top:0;">
+      <input type="checkbox" name="retired" value="1" {{ 'checked' if include_retired else '' }}
+             onchange="this.form.submit()"> show retired
+    </label>
+  </form>
+
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr><th>Number</th><th>Title</th><th>Project</th><th>Raised by</th><th>Date raised</th>
+        <th>Status</th><th>Decision needed by</th><th>Rev</th><th></th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr{% if r.retired %} style="opacity:.55;"{% endif %}>
+          <td style="font-family:ui-monospace,monospace;">
+            <a href="/documents/{{ r.document_id }}"
+               {% if r.retired %}style="text-decoration:line-through;"{% endif %}>{{ r.code }}</a>
+            {% if r.retired %}<span class="badge bad">retired</span>{% endif %}
+          </td>
+          <td>{{ r.title or '—' }}</td>
+          <td>{{ r.project or '—' }}</td>
+          <td>{{ r.raised_by or '—' }}</td>
+          <td>{{ r.date_raised or '—' }}</td>
+          <td>{{ r.status|capitalize if r.status else '—' }}</td>
+          <td>{{ r.decision_needed_by or '—' }}</td>
+          <td>{{ r.current_rev or '—' }}</td>
+          <td style="white-space:nowrap; text-align:right;">
+            <button type="button" class="ghost" onclick="location.href='/documents/{{ r.document_id }}'">Open</button>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not rows %}<tr><td colspan="9" class="note">No change requests.</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

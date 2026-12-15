@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from ...auth import PURCHASE_ROLES
-from ...core.deps import require_role
+from ...core.deps import require_role, require_user
 from ..article_register import repo as ar_repo
 from ..article_register.codes import CHANGE_REQUEST_PREFIX
 from ..documents import repo as documents_repo
@@ -79,6 +79,39 @@ def _parse_baseline(form) -> list[dict]:
                      "rev": (revs[i] if i < len(revs) else "").strip(),
                      "section": (sections[i] if i < len(sections) else "").strip()})
     return rows
+
+
+@router.get("", response_class=HTMLResponse)
+def register(request: Request, retired: str | None = None):
+    user = require_user(request)
+    db = request.app.state.database
+    return request.app.state.templates.TemplateResponse(
+        request, "change_requests_list.html",
+        {"rows": repo.list_register(db, include_retired=bool(retired)),
+         "include_retired": bool(retired), "can_edit": user.role in WRITE_ROLES})
+
+
+def _render_start(request: Request, error=None, status=200):
+    return request.app.state.templates.TemplateResponse(
+        request, "change_request_start.html", {"error": error}, status_code=status)
+
+
+@router.get("/start", response_class=HTMLResponse)
+def start_form(request: Request):
+    require_role(request, WRITE_ROLES)
+    return _render_start(request)
+
+
+@router.post("/start", response_class=HTMLResponse)
+async def start(request: Request):
+    require_role(request, WRITE_ROLES)
+    form = await request.form()
+    running_no = _int(form.get("running_no"))
+    if running_no is None:
+        return _render_start(request, "Enter the family's running number.", 400)
+    if repo.family_context(request.app.state.database, running_no) is None:
+        return _render_start(request, f"No product family has running number {running_no:05d}.", 400)
+    return RedirectResponse(f"/change-requests/new?running_no={running_no}", status_code=303)
 
 
 @router.get("/new", response_class=HTMLResponse)

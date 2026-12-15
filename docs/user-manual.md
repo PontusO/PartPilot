@@ -819,6 +819,10 @@ Saving generates the CR form (Word) as revision **A**. Later states of the form 
 **Upload new revision**. The **Change request** panel on the document page shows the registered
 details. The status is `Raised` and is not editable in this release.
 
+**"Change requests"** on the Documents page opens the register (number, title, project, raised by,
+date raised, status, decision needed by); tick **show retired** to include retired ones.
+**"Raise change request"** there asks for the family's running number first, then opens the form.
+
 A document that a change request lists as its baseline cannot be deleted while the CR exists:
 retire the document instead, or delete the change request first.
 

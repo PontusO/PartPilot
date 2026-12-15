@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Raise change request · Change requests{% endblock %}
+{% block content %}
+<div class="panel" style="max-width:520px;">
+  <h1>Raise change request</h1>
+  <p class="note">Enter the running number of the product family the change belongs to.</p>
+
+  {% if error %}
+  <div class="badge bad" style="display:block; padding:.6rem .8rem; margin:.5rem 0;">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/change-requests/start">
+    <label for="running_no">Running number</label>
+    <input id="running_no" name="running_no" type="number" min="1" required>
+    <div class="act-bar" style="margin-top:1rem;">
+      <button type="submit" class="act-btn">Continue</button>
+      <a href="/change-requests" class="act-btn secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

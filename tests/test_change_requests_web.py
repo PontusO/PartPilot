@@ -185,3 +185,32 @@ def test_deleting_a_baseline_document_is_blocked_but_cr_delete_cascades(tmp_path
     assert boss.post(f"/documents/{cr_doc}/delete", follow_redirects=False).status_code == 303
     assert cr_repo.get_for_document(app.state.database, cr_doc) is None
     assert boss.post(f"/documents/{sch}/delete", follow_redirects=False).status_code == 303
+
+
+def test_register_lists_crs_with_columns_and_links(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, sch = _family(app)
+    # The real form posts the prefilled project; the _raise helper does not, so pass it.
+    r = _raise(client, rn, decision_needed_by="2027-01-15", project="GW motherboard")
+    cr_doc = int(r.headers["location"].rsplit("/", 1)[1])
+    page = client.get("/change-requests").text
+    for s in [article_code("60", rn, 1), "Move J7 to the board edge", "GW motherboard",
+              "Anna, Slice AB", "2026-12-15", "Raised", "2027-01-15", f'href="/documents/{cr_doc}"']:
+        assert s in page, s
+    assert "Raise change request" in page
+    doc_repo.set_retired(app.state.database, cr_doc, True)
+    assert article_code("60", rn, 1) not in client.get("/change-requests").text
+    assert article_code("60", rn, 1) in client.get("/change-requests?retired=1").text
+
+
+def test_register_start_redirects_to_family_form(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, _ = _family(app)
+    r = client.post("/change-requests/start", data={"running_no": rn}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/change-requests/new?running_no={rn}"
+    assert client.post("/change-requests/start", data={"running_no": 99999}, follow_redirects=False).status_code == 400
+
+
+def test_register_readable_by_warehouse(tmp_path):
+    app = _app(tmp_path)
+    assert _login(app, "wh").get("/change-requests").status_code == 200
