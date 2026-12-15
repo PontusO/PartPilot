@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import io
+import re
+import zipfile
+
 import pytest
 
 from partpilot.digikey.client import product_to_candidate
@@ -100,3 +104,11 @@ def res_candidate() -> Candidate:
     return product_to_candidate(
         make_product(mpn="RC0402FR-0710KL", manufacturer="Yageo", params=RES_PARAMS)
     )
+
+
+def docx_text(blob: bytes) -> str:
+    """Plain text of a .docx's body, headers and footers (tags stripped) for assertions."""
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        parts = [z.read(n).decode("utf8") for n in z.namelist()
+                 if re.fullmatch(r"word/(document|header\d*|footer\d*)\.xml", n)]
+    return re.sub(r"<[^>]+>", "", "\n".join(parts))
