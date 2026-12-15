@@ -270,3 +270,28 @@ def test_catalog_refuses_document_class_part_numbers(tmp_path):
     r = client.post("/catalog/new", data={"part_no": "99-00050-1", "value": "R"},
                     follow_redirects=False)
     assert r.status_code == 303
+
+
+def test_prefix_60_cannot_be_created_outside_the_raise_flow(tmp_path):
+    app = _app(tmp_path)
+    client = _login(app, "buyer")
+    r = client.post("/documents/new",
+                    data={"mode": "new", "prefix": "60", "title": "x", "storage_kind": "file", "rev": "A"},
+                    files={"file": ("a.docx", b"a", "application/octet-stream")}, follow_redirects=False)
+    assert r.status_code == 400 and "Pick a document class" in r.text
+    r = client.post("/article-register/new", data={"mode": "new", "prefix": "60", "product": "x"},
+                    follow_redirects=False)
+    assert r.status_code == 400 and "Change requests are raised from" in r.text
+    assert 'value="60"' not in client.get("/documents/new").text
+    assert 'value="60"' not in client.get("/article-register/product").text
+
+
+def test_duplicate_of_a_60_line_is_refused_and_family_page_hides_create_document(tmp_path):
+    app = _app(tmp_path)
+    client = _login(app, "buyer")
+    rn = ar_repo.next_running_no(app.state.database)
+    eid = ar_repo.create_entry(app.state.database, prefix="60", running_no=rn, suffix=1, product="CR")
+    r = client.post(f"/article-register/{eid}/duplicate", follow_redirects=False)
+    assert r.status_code == 400
+    page = client.get(f"/article-register/{rn}").text
+    assert article_code("60", rn, 1) in page and "Create document" not in page

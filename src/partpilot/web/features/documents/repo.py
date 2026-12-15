@@ -11,19 +11,23 @@ from __future__ import annotations
 
 from ...core.db import Database
 from ...core import HomeStat, recent_entries
+from ..article_register.codes import CHANGE_REQUEST_PREFIX
 
 # The document classes a document may be filed under: the Article Register 'document' category
 # (prefixes 50–59) plus '95' (software / source code, which is always a link).
 SOFTWARE_PREFIX = "95"
 
 
-def document_prefixes(db: Database) -> list[dict]:
+def document_prefixes(db: Database, *, creatable: bool = False) -> list[dict]:
     """Prefixes a document can be filed under, for the create form: the 'document' category plus the
-    software prefix. Reuses the Article Register reference table so the two stay in sync."""
+    software prefix. ``creatable=True`` drops the change-request class (only its own flow files
+    those); the default includes it for list filters. Reuses the Article Register reference table so the two stay in sync."""
     from ..article_register import repo as ar_repo
 
     rows = ar_repo.list_prefixes(db, active_only=True)
     picked = [r for r in rows if r["category"] == "document" or r["code"] == SOFTWARE_PREFIX]
+    if creatable:
+        picked = [r for r in picked if r["code"] != CHANGE_REQUEST_PREFIX]
     picked.sort(key=lambda r: r["code"])
     return picked
 

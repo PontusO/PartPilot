@@ -22,7 +22,7 @@ def db(tmp_path):
 
 def test_prefixes_seeded_and_grouped(db):
     prefixes = repo.list_prefixes(db)
-    assert len(prefixes) == 25
+    assert len(prefixes) == 26
     by_code = {p["code"]: p for p in prefixes}
     assert by_code["98"]["label"] == "Assemblies" and by_code["98"]["category"] == "internal"
     assert by_code["05"]["label"] == "Brainlit" and by_code["05"]["category"] == "customer"
@@ -482,3 +482,10 @@ def test_importer_is_idempotent(db, tmp_path):
     assert stats == {"article numbers": 0, "article retired": 0,
                      "reserved skipped": 1, "article skipped": 3}
     assert repo.summary(db) == before
+
+
+def test_prefix_60_is_seeded_but_not_offered_for_allocation(db):
+    rows = {p["code"]: p for p in repo.list_prefixes(db)}
+    assert rows["60"]["label"] == "Change requests" and rows["60"]["category"] == "document"
+    offered = {p["code"] for g in repo.prefixes_grouped(db) for p in g["prefixes"]}
+    assert "60" not in offered

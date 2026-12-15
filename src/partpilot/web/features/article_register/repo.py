@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 
 from ...core.db import Database
-from .codes import article_code, compose_description, normalize_prefix
+from .codes import CHANGE_REQUEST_PREFIX, article_code, compose_description, normalize_prefix
 
 # Display order + human labels for the prefix categories (used to group the allocator dropdown).
 CATEGORIES = (
@@ -42,6 +42,8 @@ def prefixes_grouped(db: Database) -> list[dict]:
     rows = list_prefixes(db, active_only=True)
     groups: dict[str, list[dict]] = {key: [] for key, _ in CATEGORIES}
     for r in rows:
+        if r["code"] == CHANGE_REQUEST_PREFIX:
+            continue  # raised only through the change-request flow
         groups.setdefault(r["category"], []).append(r)
     return [{"category": key, "label": CATEGORY_LABELS.get(key, key.title()), "prefixes": groups[key]}
             for key, _ in CATEGORIES if groups.get(key)]

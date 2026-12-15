@@ -747,7 +747,8 @@ A number is `PREFIX-NNNNN-S`:
 - **Prefix** (two digits) is the class, chosen from a group. `98` assemblies, `99` components,
   `97` work and other costs, `96` production tools, `95` software, `90` low-level product
   definitions, `50`–`59` document classes (54 drawings and specifications, 57 production sheets,
-  59 quality documents, and so on), `40` iLabs integrated circuits, `01`–`08` customer products.
+  59 quality documents, and so on), `60` change requests (raised from Documents, never allocated
+  directly), `40` iLabs integrated circuits, `01`–`08` customer products.
 - **Running number** (five digits) identifies the **product family**. Everything belonging to one
   product shares it: `98-00400-1` the assembly, `99-00400-1` its PCB, `54-00400-1` its schematic.
 - **Suffix** distinguishes variants within a prefix and family.

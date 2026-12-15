@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from ...auth import PURCHASE_ROLES
 from ...core.deps import require_role, require_user
 from . import repo
-from .codes import DESC_SEP, article_code
+from .codes import CHANGE_REQUEST_PREFIX, DESC_SEP, article_code
 from .repo import DuplicateNumber
 
 router = APIRouter(prefix="/article-register")
@@ -116,7 +116,8 @@ def _create_stub_documents(db, running_no: int) -> list[str]:
     created = []
     for e in repo.get_family(db, running_no):
         code = e.get("code")
-        if not code or not _is_document_line(e) or documents_repo.document_for_code(db, code):
+        if (not code or not _is_document_line(e) or e.get("prefix") == CHANGE_REQUEST_PREFIX
+                or documents_repo.document_for_code(db, code)):
             continue
         documents_repo.create_document(
             db, code=code, running_no=running_no, prefix=e["prefix"],
@@ -231,6 +232,10 @@ async def create(request: Request):
         running_no = repo.next_running_no(db)  # recompute at submit to avoid a stale reservation
 
     prefix = prefix.zfill(2)
+    if prefix == CHANGE_REQUEST_PREFIX:
+        return _render_form(request, values=values, status=400,
+                            error="Change requests are raised from a document or family page, "
+                                  "not allocated here.")
     suffix = _int(form.get("suffix")) or repo.next_suffix(db, prefix, running_no)
 
     try:
@@ -520,6 +525,10 @@ async def duplicate(request: Request, entry_id: int):
     entry = repo.get_entry(db, entry_id)
     if entry is None:
         return _not_found(request)
+    if entry["prefix"] == CHANGE_REQUEST_PREFIX:
+        return request.app.state.templates.TemplateResponse(
+            request, "error.html", {"message": "A change request number cannot be duplicated."},
+            status_code=400)
     repo.duplicate_entry(db, entry_id)
     return RedirectResponse(f"/article-register/{entry['running_no']}", status_code=303)
 

@@ -71,7 +71,9 @@ def test_backfill_stub_documents_for_existing_article_numbers(tmp_path):
 
 def test_document_prefixes_are_document_class_plus_software(db):
     codes = [p["code"] for p in repo.document_prefixes(db)]
-    assert codes == ["50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "95"]
+    assert codes == ["50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "95"]
+    creatable = [p["code"] for p in repo.document_prefixes(db, creatable=True)]
+    assert "60" not in creatable and "54" in creatable and "95" in creatable
 
 
 def test_create_file_document_and_first_revision(db):

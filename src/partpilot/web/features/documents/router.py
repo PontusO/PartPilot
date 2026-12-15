@@ -133,7 +133,7 @@ def _render_form(request: Request, *, values: dict, error=None, status=400):
     db = request.app.state.database
     return request.app.state.templates.TemplateResponse(
         request, "document_form.html",
-        {"prefixes": repo.document_prefixes(db), "next_running_no": ar_repo.next_running_no(db),
+        {"prefixes": repo.document_prefixes(db, creatable=True), "next_running_no": ar_repo.next_running_no(db),
          "software_prefix": SOFTWARE_PREFIX, "values": values, "error": error},
         status_code=status)
 
@@ -212,7 +212,7 @@ async def create(request: Request):
         code = bound_code
         allocate = False
     else:
-        allowed = {p["code"] for p in repo.document_prefixes(db)}
+        allowed = {p["code"] for p in repo.document_prefixes(db, creatable=True)}
         if not prefix or prefix not in allowed:
             return _render_form(request, values=values, error="Pick a document class (prefix).")
         if mode == "existing":

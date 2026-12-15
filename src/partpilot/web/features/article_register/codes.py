@@ -11,6 +11,9 @@ register grew up on, and sits alongside :func:`partpilot.web.core.refs.ref_no` (
 
 from __future__ import annotations
 
+# Class 60 (change requests) is allocated only by the change_requests feature, never by pickers.
+CHANGE_REQUEST_PREFIX = "60"
+
 RUNNING_WIDTH = 5
 PREFIX_WIDTH = 2
 

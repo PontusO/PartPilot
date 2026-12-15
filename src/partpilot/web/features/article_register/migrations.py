@@ -136,4 +136,10 @@ MIGRATIONS = [
             (1, '54', 3, 'Gerber files',6);
         """,
     ),
+    Migration(
+        version=3,
+        name="prefix 60 change requests",
+        sql="INSERT OR IGNORE INTO article_prefixes (code, label, category) "
+            "VALUES ('60', 'Change requests', 'document');",
+    ),
 ]
