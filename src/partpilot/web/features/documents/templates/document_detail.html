@@ -18,6 +18,7 @@
 
   {% if can_edit %}
   <div class="act-bar">
+    {% if can_raise %}<a href="/change-requests/new?running_no={{ doc.running_no }}&document_id={{ doc.id }}" class="act-btn">Raise change request</a>{% endif %}
     <a href="/documents/{{ doc.id }}/edit" class="act-btn secondary">Edit</a>
     <form method="post" action="/documents/{{ doc.id }}/retire" style="display:inline; margin:0;">
       <button type="submit" class="act-btn secondary">{{ 'Restore' if doc.retired else 'Retire' }}</button>
@@ -36,6 +37,42 @@
     <a href="{{ doc.external_url }}" target="_blank" rel="noopener">{{ doc.external_url }}</a>
     {% if doc.ext_ref %}<span class="badge muted">{{ doc.ext_ref }}</span>{% endif %}
     {% if doc.ext_path %}<span class="note">/{{ doc.ext_path }}</span>{% endif %}</p>
+  {% endif %}
+
+  {% if change_request %}
+  {% set cr = change_request %}
+  <h2 style="font-size:1.05rem; margin-top:1.4rem;">Change request</h2>
+  <table style="max-width:40rem;">
+    <tbody>
+      <tr><th>Status</th><td>{{ cr.status|capitalize }}</td></tr>
+      <tr><th>Date raised</th><td>{{ cr.date_raised or '—' }}</td></tr>
+      <tr><th>Priority</th><td>{{ cr.priority or '—' }}</td></tr>
+      <tr><th>Decision needed by</th><td>{{ cr.decision_needed_by or '—' }}</td></tr>
+      <tr><th>Raised by</th><td>{{ cr.raised_by or '—' }}</td></tr>
+      <tr><th>iLabs contact</th><td>{{ cr.ilabs_contact or '—' }}</td></tr>
+      <tr><th>Customer</th><td>{{ cr.customer or '—' }}</td></tr>
+      <tr><th>Project</th><td>{{ cr.project or '—' }}</td></tr>
+      <tr><th>Contract reference</th><td>{{ cr.contract_reference or '—' }}</td></tr>
+    </tbody>
+  </table>
+  <h3 style="font-size:.95rem; margin-top:1rem;">Affected baseline documents</h3>
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr><th>Number</th><th>Title</th><th>Revision</th><th>Section</th></tr></thead>
+      <tbody>
+        {% for b in cr.baseline %}
+        <tr><td><a href="/documents/{{ b.document_id }}">{{ b.code }}</a></td><td>{{ b.title }}</td>
+          <td>{{ b.baseline_rev or '—' }}</td><td>{{ b.section or '—' }}</td></tr>
+        {% else %}
+        <tr><td colspan="4" class="note">None listed.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% for label, value in [('Baseline today', cr.baseline_today), ('Requested change', cr.requested_change), ('Reason / benefit', cr.reason_benefit), ('Consequence if not done', cr.consequence), ('Attachments', cr.attachments_note)] %}
+  <p class="note" style="margin-top:.8rem; margin-bottom:0;">{{ label }}</p>
+  <p class="note" style="white-space:pre-line; color:var(--fg); margin-top:.2rem;">{{ value or '—' }}</p>
+  {% endfor %}
   {% endif %}
 
   <h2 style="font-size:1.05rem; margin-top:1.4rem;">Revisions</h2>

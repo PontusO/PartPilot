@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from ...auth import PURCHASE_ROLES
 from ...core.deps import require_role, require_user
 from ..article_register import repo as ar_repo
-from ..article_register.codes import article_code
+from ..article_register.codes import CHANGE_REQUEST_PREFIX, article_code
 from . import repo
 from .repo import SOFTWARE_PREFIX
 
@@ -276,10 +276,14 @@ def detail(request: Request, document_id: int):
     doc = repo.get_document(request.app.state.database, document_id)
     if doc is None:
         return _not_found(request)
+    from ..change_requests import repo as cr_repo  # lazy: registered after documents
+    can_edit = user.role in WRITE_ROLES
     return request.app.state.templates.TemplateResponse(
         request, "document_detail.html",
         {"doc": doc, "suggest_rev": _suggest_rev(doc),
-         "can_edit": user.role in WRITE_ROLES, "can_delete": user.role in DELETE_ROLES})
+         "change_request": cr_repo.get_for_document(request.app.state.database, document_id),
+         "can_raise": can_edit and doc["prefix"] != CHANGE_REQUEST_PREFIX and not doc["retired"],
+         "can_edit": can_edit, "can_delete": user.role in DELETE_ROLES})
 
 
 @router.get("/{document_id}/edit", response_class=HTMLResponse)
@@ -405,6 +409,11 @@ async def delete(request: Request, document_id: int):
     doc = repo.get_document(db, document_id)
     if doc is None:
         return _not_found(request)
+    from ..change_requests import repo as cr_repo  # lazy: registered after documents
+    blockers = cr_repo.blocking_change_requests(db, document_id)
+    if blockers:
+        return _error(request, f"Referenced by change request {', '.join(blockers)}. "
+                      "Retire the document instead, or delete the change request first.", 400)
     repo.delete_document(db, document_id)  # revision rows cascade
     # Remove the on-disk folder after the DB delete; a failure here is non-fatal (orphan bytes only).
     await run_in_threadpool(shutil.rmtree, documents_dir / str(document_id), True)

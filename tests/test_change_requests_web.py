@@ -152,3 +152,36 @@ def test_warehouse_cannot_raise(tmp_path):
     rn, _ = _family(app)
     assert _login(app, "wh").get(f"/change-requests/new?running_no={rn}").status_code == 403
     assert _raise(_login(app, "wh"), rn).status_code == 403
+
+
+def test_document_page_offers_raise_button_and_cr_page_shows_panel(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, sch = _family(app)
+    sch_page = client.get(f"/documents/{sch}").text
+    assert f'href="/change-requests/new?running_no={rn}&document_id={sch}"' in sch_page
+    assert "Raise change request" in sch_page
+    r = _raise(client, rn, baseline_document_id=[str(sch)], baseline_rev=["B"], baseline_section=["sheet 3"])
+    cr_page = client.get(r.headers["location"]).text
+    assert "Change request" in cr_page and "Anna, Slice AB" in cr_page and "Raised" in cr_page
+    assert article_code("54", rn, 1) in cr_page and "sheet 3" in cr_page
+    assert "Raise change request" not in cr_page          # a CR is not itself a baseline
+
+
+def test_family_and_list_pages_offer_entry_points(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, _ = _family(app)
+    assert f"/change-requests/new?running_no={rn}" in client.get(f"/article-register/{rn}").text
+    assert 'href="/change-requests"' in client.get("/documents").text
+
+
+def test_deleting_a_baseline_document_is_blocked_but_cr_delete_cascades(tmp_path):
+    app = _app(tmp_path); buyer = _login(app, "buyer"); boss = _login(app, "boss")
+    rn, sch = _family(app)
+    r = _raise(buyer, rn, baseline_document_id=[str(sch)], baseline_rev=["B"], baseline_section=[""])
+    cr_doc = int(r.headers["location"].rsplit("/", 1)[1])
+    blocked = boss.post(f"/documents/{sch}/delete", follow_redirects=False)
+    assert blocked.status_code == 400 and article_code("60", rn, 1) in blocked.text
+    assert doc_repo.get_document(app.state.database, sch) is not None
+    assert boss.post(f"/documents/{cr_doc}/delete", follow_redirects=False).status_code == 303
+    assert cr_repo.get_for_document(app.state.database, cr_doc) is None
+    assert boss.post(f"/documents/{sch}/delete", follow_redirects=False).status_code == 303

@@ -279,3 +279,4 @@ the same height (2.5rem) and radius (9px)** regardless of whether it's an `<a>`,
   Under the cards one `.panel` holds **Latest changes** (two commits: date · `hash` · subject) and
   a muted `.versions` line. Features add a card by returning a `HomeStat` (lists come from
   `core.home.recent_entries`); they never edit `home.html`.
+- **2026-12-15** — Change requests: "Raise change request" is a primary `.act-btn` on document and family pages; the CR panel on a document page is a plain definition table above Revisions.

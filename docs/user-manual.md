@@ -804,6 +804,24 @@ are fixed; **"Edit"** changes only title, type and notes.
 
 **"Retire"** hides a document from the default lists and is reversible. Retiring a document does
 not retire its article number.
+
+### Change requests
+
+A change request (CR) records one requested change to a frozen baseline. It is a document of class
+`60`, numbered `60-<family>-<n>`, and is created only through this flow (class 60 cannot be
+allocated by hand in the Article Register).
+
+Press **"Raise change request"** on a document page or on a family page. The head is pre-filled
+(project, customer, iLabs contact, date). Fill in **Raised by**, **Priority**, **Decision needed
+by**, **Contract reference**, **Title**, the affected baseline documents and the section 1 texts.
+
+Saving generates the CR form (Word) as revision **A**. Later states of the form are added with
+**Upload new revision**. The **Change request** panel on the document page shows the registered
+details. The status is `Raised` and is not editable in this release.
+
+A document that a change request lists as its baseline cannot be deleted while the CR exists:
+retire the document instead, or delete the change request first.
+
 ## Reports
 
 **Reports** are read-only views. The **Stock movement ledger** lists every quantity change with a
