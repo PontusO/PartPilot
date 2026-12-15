@@ -160,10 +160,11 @@ def test_document_page_offers_raise_button_and_cr_page_shows_panel(tmp_path):
     sch_page = client.get(f"/documents/{sch}").text
     assert f'href="/change-requests/new?running_no={rn}&document_id={sch}"' in sch_page
     assert "Raise change request" in sch_page
-    r = _raise(client, rn, baseline_document_id=[str(sch)], baseline_rev=["B"], baseline_section=["sheet 3"])
+    r = _raise(client, rn, baseline_document_id=[str(sch)], baseline_rev=["B"], baseline_section=["sheet 3"], priority="urgent")
     cr_page = client.get(r.headers["location"]).text
     assert "Change request" in cr_page and "Anna, Slice AB" in cr_page and "Raised" in cr_page
     assert article_code("54", rn, 1) in cr_page and "sheet 3" in cr_page
+    assert "Urgent" in cr_page
     assert "Raise change request" not in cr_page          # a CR is not itself a baseline
 
 
@@ -214,3 +215,66 @@ def test_register_start_redirects_to_family_form(tmp_path):
 def test_register_readable_by_warehouse(tmp_path):
     app = _app(tmp_path)
     assert _login(app, "wh").get("/change-requests").status_code == 200
+
+
+def _unallocated(app, rn):
+    db = app.state.database
+    assert ar_repo.next_suffix(db, "60", rn) == 1
+    assert cr_repo.list_register(db) == []
+
+
+def test_duplicate_baseline_document_is_rejected(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, sch = _family(app)
+    r = _raise(client, rn, baseline_document_id=[str(sch), str(sch)], baseline_rev=["A", "A"],
+               baseline_section=["sheet 1", "sheet 3"])
+    assert r.status_code == 400
+    assert "List each affected document once; put several sections in one row." in r.text
+    _unallocated(app, rn)
+
+
+def test_long_title_is_rejected_without_allocation(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, _ = _family(app)
+    r = _raise(client, rn, title="x" * 240)
+    assert r.status_code == 400 and "Keep the title to 150 characters." in r.text
+    _unallocated(app, rn)
+
+
+def test_bad_date_is_rejected(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, _ = _family(app)
+    r = _raise(client, rn, decision_needed_by="15/01/2027")
+    assert r.status_code == 400 and "Dates must be YYYY-MM-DD." in r.text
+    _unallocated(app, rn)
+    assert _raise(client, rn, date_raised="nope").status_code == 400
+    _unallocated(app, rn)
+
+
+def test_cr_is_recognised_after_doc_type_edit(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, _ = _family(app)
+    r = _raise(client, rn)
+    cr_doc = int(r.headers["location"].rsplit("/", 1)[1])
+    doc_repo.update_document(app.state.database, cr_doc, title="Move J7 to the board edge",
+                             doc_type="something else", notes=None)
+    assert "Change request" in client.get(f"/documents/{cr_doc}").text
+    assert article_code("60", rn, 1) in client.get("/change-requests").text
+
+
+def test_class_60_is_closed_server_side(tmp_path):
+    app = _app(tmp_path); boss = _login(app, "boss")
+    db = app.state.database
+    rn, _ = _family(app)
+    ar_repo.create_entry(db, prefix="60", running_no=rn, suffix=5, product="x")
+    r = boss.post("/documents/new", data={"code": article_code("60", rn, 5), "title": "t",
+                                          "storage_kind": "link", "external_url": "http://x"})
+    assert r.status_code == 400 and "raised from a document or family page" in r.text
+    r = boss.post("/article-register/product", data={"product": "P", "prefixes": ["98", "60"]})
+    assert r.status_code == 400 and "not allocated here" in r.text
+    r = boss.post("/article-register/templates/new", data={
+        "name": "T60", "line_prefix": ["98", "60"], "line_suffix": ["1", "1"],
+        "line_label": ["a", "b"]}, follow_redirects=False)
+    assert r.status_code == 303
+    t = ar_repo.get_template(db, [x for x in ar_repo.list_templates(db) if x["name"] == "T60"][0]["id"])
+    assert [ln["prefix"] for ln in t["lines"]] == ["98"]

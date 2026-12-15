@@ -46,3 +46,8 @@ def test_three_baseline_docs_add_a_row():
 def test_blank_optional_fields_leave_cells_empty_not_none():
     t = docx_text(fill_change_request(_form(customer=None, consequence=None, baseline_docs=[])))
     assert "None" not in t
+
+
+def test_control_characters_are_stripped():
+    t = docx_text(fill_change_request(_form(title="Move\x0bJ7\x00")))
+    assert "MoveJ7" in t

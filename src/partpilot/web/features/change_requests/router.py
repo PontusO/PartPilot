@@ -30,6 +30,8 @@ WRITE_ROLES = PURCHASE_ROLES
 
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 BASELINE_ROWS = 3
+MAX_TITLE = 150
+MAX_STEM = 120
 _BASELINE_ERROR = "Affected documents must be non-retired documents in this family."
 
 
@@ -59,7 +61,8 @@ def _int(value):
 def _write_docx(documents_dir: Path, doc_id: int, safe: str, blob: bytes) -> str:
     doc_dir = documents_dir / str(doc_id)
     doc_dir.mkdir(parents=True, exist_ok=True)
-    path = doc_dir / f"{uuid4().hex}_{safe}"
+    stem, suffix = (safe[:-5], safe[-5:]) if safe.lower().endswith(".docx") else (safe, ".docx")
+    path = doc_dir / f"{uuid4().hex}_{stem[:MAX_STEM]}{suffix}"
     path.write_bytes(blob)
     return str(path.relative_to(documents_dir))
 
@@ -172,14 +175,27 @@ async def create(request: Request):
     if not values["raised_by"]:
         return fail("Say who raised the request.")
 
+    if len(values["title"]) > MAX_TITLE:
+        return fail(f"Keep the title to {MAX_TITLE} characters.")
+    for name in ("date_raised", "decision_needed_by"):
+        if values[name]:
+            try:
+                date.fromisoformat(values[name])
+            except ValueError:
+                return fail("Dates must be YYYY-MM-DD.")
+
     candidates = {c["id"]: c for c in repo.baseline_candidates(db, running_no)}
     baseline = []
+    seen_ids: set[int] = set()
     for row in posted_rows:
         if not row["document_id"]:
             continue
         cand = candidates.get(_int(row["document_id"]))
         if cand is None:
             return fail(_BASELINE_ERROR)
+        if cand["id"] in seen_ids:
+            return fail("List each affected document once; put several sections in one row.")
+        seen_ids.add(cand["id"])
         baseline.append({"document_id": cand["id"], "code": cand["code"],
                          "baseline_rev": row["rev"] or cand["current_rev"] or None,
                          "section": row["section"] or None})
@@ -218,11 +234,6 @@ async def create(request: Request):
     doc_id = documents_repo.create_document(
         db, code=code, running_no=running_no, prefix=CHANGE_REQUEST_PREFIX, title=values["title"],
         storage_kind="file", doc_type="change request", created_by=user.username)
-    safe = _sanitize(f"{code} {values['title']}.docx")
-    rel_path = await run_in_threadpool(_write_docx, documents_dir, doc_id, safe, blob)
-    documents_repo.add_file_revision(
-        db, doc_id, rev="A", filename=safe, rel_path=rel_path, byte_size=len(blob),
-        content_type=DOCX_TYPE, uploaded_by=user.username, notes="Generated from the CR form template")
     repo.create_change_request(
         db, document_id=doc_id,
         head={"raised_by": values["raised_by"], "ilabs_contact": values["ilabs_contact"],
@@ -234,4 +245,9 @@ async def create(request: Request):
             "baseline_today", "requested_change", "reason_benefit", "consequence", "attachments_note")},
         baseline=[{"document_id": b["document_id"], "baseline_rev": b["baseline_rev"],
                    "section": b["section"]} for b in baseline])
+    safe = _sanitize(f"{code} {values['title']}.docx")
+    rel_path = await run_in_threadpool(_write_docx, documents_dir, doc_id, safe, blob)
+    documents_repo.add_file_revision(
+        db, doc_id, rev="A", filename=safe, rel_path=rel_path, byte_size=len(blob),
+        content_type=DOCX_TYPE, uploaded_by=user.username, notes="Generated from the CR form template")
     return RedirectResponse(f"/documents/{doc_id}", status_code=303)

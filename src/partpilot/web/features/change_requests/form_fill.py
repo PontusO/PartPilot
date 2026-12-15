@@ -55,10 +55,13 @@ def _drop_hint_style(run) -> None:
         run.font.size = docx.shared.Pt(9)
 
 
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
 def _set_text(target, text: str | None) -> None:
     """Write text into a cell or paragraph's first run and drop the other runs (so the first run's
     formatting is kept). A cell keeps only its first paragraph."""
-    text = text or ""
+    text = _CONTROL_CHARS.sub("", text or "")
     paras = target.paragraphs if hasattr(target, "paragraphs") else [target]
     for extra in paras[1:]:
         extra._p.getparent().remove(extra._p)

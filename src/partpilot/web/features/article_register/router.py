@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from ...auth import PURCHASE_ROLES
 from ...core.deps import require_role, require_user
 from . import repo
-from .codes import CHANGE_REQUEST_PREFIX, DESC_SEP, article_code
+from .codes import CHANGE_REQUEST_PREFIX, DESC_SEP, article_code, normalize_prefix
 from .repo import DuplicateNumber
 
 router = APIRouter(prefix="/article-register")
@@ -284,6 +284,10 @@ async def create_product(request: Request):
     if not prefixes:
         return _render_product_form(request, values=values,
                                     error="Tick at least one group.", status=400)
+    if CHANGE_REQUEST_PREFIX in prefixes:
+        return _render_product_form(
+            request, values=values, status=400,
+            error="Change requests are raised from a document or family page, not allocated here.")
     running_no = repo.create_product(db, product=product, prefixes=prefixes,
                                      created_by=_s(form, "created_by"), comment=_s(form, "comment"))
     # Document-class lines (drawings, specs, software) become document items, not parts — same as the
@@ -305,7 +309,7 @@ def _parse_template_lines(form) -> list[dict]:
     labels = form.getlist("line_label")
     lines = []
     for i, prefix in enumerate(prefixes):
-        if not (prefix or "").strip():
+        if not (prefix or "").strip() or normalize_prefix(prefix) == CHANGE_REQUEST_PREFIX:
             continue
         lines.append({
             "prefix": prefix,

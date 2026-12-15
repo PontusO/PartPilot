@@ -203,6 +203,9 @@ async def create(request: Request):
             return _render_form(request, values=values, error="That article number looks malformed.")
         prefix, running_no = m.group(1), int(m.group(2))
         values["prefix"] = prefix
+        if prefix == CHANGE_REQUEST_PREFIX:
+            return _render_form(request, values=values, error=
+                                "Change requests are raised from a document or family page, not created here.")
         if not repo.article_code_exists(db, bound_code):
             return _render_form(request, values=values,
                                 error=f"{bound_code} is not an allocated article number.")

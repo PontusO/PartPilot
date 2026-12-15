@@ -46,7 +46,7 @@
     <tbody>
       <tr><th>Status</th><td>{{ cr.status|capitalize }}</td></tr>
       <tr><th>Date raised</th><td>{{ cr.date_raised or '—' }}</td></tr>
-      <tr><th>Priority</th><td>{{ cr.priority or '—' }}</td></tr>
+      <tr><th>Priority</th><td>{{ (cr.priority or '—')|capitalize }}</td></tr>
       <tr><th>Decision needed by</th><td>{{ cr.decision_needed_by or '—' }}</td></tr>
       <tr><th>Raised by</th><td>{{ cr.raised_by or '—' }}</td></tr>
       <tr><th>iLabs contact</th><td>{{ cr.ilabs_contact or '—' }}</td></tr>

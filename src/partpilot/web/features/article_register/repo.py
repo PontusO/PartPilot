@@ -368,7 +368,7 @@ def apply_template(db: Database, template_id: int, *, product: str | None,
         rows = []
         for ln in tmpl["lines"]:
             prefix = normalize_prefix(ln["prefix"])
-            if not prefix:
+            if not prefix or prefix == CHANGE_REQUEST_PREFIX:
                 continue
             suffix = int(ln["suffix"] or 1)
             code = article_code(prefix, running_no, suffix)
