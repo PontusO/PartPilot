@@ -31,3 +31,6 @@ build/
 
 # LibreOffice lock files
 .~lock.*#
+
+# Claude Code worktrees
+.claude/worktrees/
