@@ -25,6 +25,7 @@ class BaselineDoc:
     code: str
     rev: str | None
     section: str | None
+    title: str | None = None   # fills the "Baseline document affected" column
 
 
 @dataclass
@@ -123,7 +124,7 @@ def _fill_baseline(doc, baseline_docs: list[BaselineDoc]) -> None:
     while len(table.rows) - 1 < len(baseline_docs):
         table._tbl.append(copy.deepcopy(table.rows[-1]._tr))
     for row, bd in zip(table.rows[1:], baseline_docs):
-        for cell, value in zip(row.cells[1:4], (bd.code, bd.rev, bd.section)):
+        for cell, value in zip(row.cells[0:4], (bd.title, bd.code, bd.rev, bd.section)):
             _set_text(cell, value)
 
 

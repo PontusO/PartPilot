@@ -80,6 +80,7 @@ def test_raise_creates_document_side_rows_and_docx_revision(tmp_path):
     blob = (tmp_path / "data" / "documents" / rev["rel_path"]).read_bytes()
     t = docx_text(blob)
     assert article_code("60", rn, 1) in t and "sheet 3" in t and "☑ Urgent" in t
+    assert "Schematic" in t                       # baseline document title fills the first column
     cr = cr_repo.get_for_document(app.state.database, doc_id)
     assert cr["raised_by"] == "Anna, Slice AB" and cr["baseline"][0]["baseline_rev"] == "B"
     assert ar_repo.next_suffix(app.state.database, "60", rn) == 2

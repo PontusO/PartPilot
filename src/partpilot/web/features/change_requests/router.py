@@ -196,7 +196,7 @@ async def create(request: Request):
         if cand["id"] in seen_ids:
             return fail("List each affected document once; put several sections in one row.")
         seen_ids.add(cand["id"])
-        baseline.append({"document_id": cand["id"], "code": cand["code"],
+        baseline.append({"document_id": cand["id"], "code": cand["code"], "title": cand["title"],
                          "baseline_rev": row["rev"] or cand["current_rev"] or None,
                          "section": row["section"] or None})
 
@@ -207,7 +207,8 @@ async def create(request: Request):
             ilabs_contact=values["ilabs_contact"], priority=priority,
             decision_needed_by=values["decision_needed_by"] or None,
             contract_reference=values["contract_reference"] or None, title=values["title"],
-            baseline_docs=[BaselineDoc(b["code"], b["baseline_rev"], b["section"]) for b in baseline],
+            baseline_docs=[BaselineDoc(b["code"], b["baseline_rev"], b["section"], b["title"])
+                           for b in baseline],
             baseline_today=values["baseline_today"] or None,
             requested_change=values["requested_change"], reason_benefit=values["reason_benefit"] or None,
             consequence=values["consequence"] or None,
