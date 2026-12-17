@@ -299,6 +299,7 @@ def _render_detail(request: Request, doc: dict, user, *, status: int = 200, sent
         request, "document_detail.html",
         {"doc": doc, "suggest_rev": _suggest_rev(doc),
          "change_request": cr_repo.get_for_document(db, doc["id"]),
+         "linked_change_requests": cr_repo.for_baseline(db, doc["id"]),
          "can_raise": can_edit and doc["prefix"] != CHANGE_REQUEST_PREFIX and not doc["retired"],
          "can_edit": can_edit, "can_delete": user.role in DELETE_ROLES,
          "mail_configured": settings.configured,

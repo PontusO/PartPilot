@@ -279,3 +279,16 @@ def test_class_60_is_closed_server_side(tmp_path):
     assert r.status_code == 303
     t = ar_repo.get_template(db, [x for x in ar_repo.list_templates(db) if x["name"] == "T60"][0]["id"])
     assert [ln["prefix"] for ln in t["lines"]] == ["98"]
+
+
+def test_baseline_document_page_lists_linked_change_requests(tmp_path):
+    app = _app(tmp_path); client = _login(app, "buyer")
+    rn, sch = _family(app)
+    assert "Change requests</h2>" not in client.get(f"/documents/{sch}").text
+    r = _raise(client, rn, baseline_document_id=[str(sch)], baseline_rev=["B"], baseline_section=["sheet 3"])
+    cr_doc = int(r.headers["location"].rsplit("/", 1)[1])
+    page = client.get(f"/documents/{sch}").text
+    assert "Change requests</h2>" in page
+    assert f'<a href="/documents/{cr_doc}">{article_code("60", rn, 1)}</a>' in page
+    assert "Move J7 to the board edge" in page and "sheet 3" in page and "Raised" in page
+    assert "Change requests</h2>" not in client.get(f"/documents/{cr_doc}").text   # a CR lists none

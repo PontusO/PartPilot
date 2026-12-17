@@ -106,6 +106,18 @@ def list_register(db: Database, *, include_retired: bool = False) -> list[dict]:
                 ORDER BY cr.date_raised DESC, d.code DESC""")]
 
 
+def for_baseline(db: Database, document_id: int) -> list[dict]:
+    """Change requests whose baseline lists this document, for the document page's linked list."""
+    with db.connect() as conn:
+        return [dict(r) for r in conn.execute(
+            """SELECT cr.document_id, d.code, d.title, d.retired, cr.status, cr.priority,
+                      cr.date_raised, cd.baseline_rev, cd.section
+               FROM change_request_documents cd
+               JOIN change_requests cr ON cr.id = cd.change_request_id
+               JOIN documents d ON d.id = cr.document_id
+               WHERE cd.document_id = ? ORDER BY d.code""", (document_id,))]
+
+
 def blocking_change_requests(db: Database, document_id: int) -> list[str]:
     """Codes of the change requests whose baseline references this document."""
     with db.connect() as conn:
