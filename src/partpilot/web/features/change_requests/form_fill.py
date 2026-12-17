@@ -17,7 +17,7 @@ import docx.shared
 
 from ....config import PROJECT_ROOT
 
-CR_TEMPLATE: Path = PROJECT_ROOT / "templates" / "documents" / "iLabs_Change_Request_Form_RevC.docx"
+CR_TEMPLATE: Path = PROJECT_ROOT / "templates" / "documents" / "iLabs_Change_Request_Form_RevD.docx"
 
 
 @dataclass

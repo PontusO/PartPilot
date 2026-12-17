@@ -16,8 +16,8 @@ def _form(**over):
     return ChangeRequestForm(**base)
 
 
-def test_template_is_rev_c():
-    assert CR_TEMPLATE.name.endswith("RevC.docx") and CR_TEMPLATE.exists()
+def test_template_is_rev_d():
+    assert CR_TEMPLATE.name.endswith("RevD.docx") and CR_TEMPLATE.exists()
 
 
 def test_head_and_section_1_are_filled():
@@ -29,7 +29,7 @@ def test_head_and_section_1_are_filled():
         assert s in t, s
     assert "Name and company" not in t           # hint replaced
     assert "CR number: 60-00123-2" in t           # header underscores replaced
-    assert "Rev C." in t and "Rev B." not in t    # footer names the template revision
+    assert "Rev D." in t and "Rev C." not in t    # footer names the template revision
     assert "☑ Normal" in t and "☐ Urgent" in t and "☑ Raised" in t
 
 
