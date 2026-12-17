@@ -110,6 +110,11 @@ the same height (2.5rem) and radius (9px)** regardless of whether it's an `<a>`,
 - **Forms.** `<label>` above `<input>`; inputs are full-width on `#0d1219`. Group side-by-side fields
   in a `display:flex; gap` row. Primary submit is a bare `button`; an inline Save/Cancel pair uses
   `ghost` + `quiet`. Errors render in `.err` (or a `.badge.bad` block for a single message).
+- **Dialogs.** One shared pattern from `base.html`: `<div class="modal">` (the backdrop) >
+  `.modal-card` > `.modal-head` (a `<b>` title and a `button.quiet` ✕ close), then the form. The
+  primary action is an `.act-btn`, Cancel a `button.quiet`. Open it by setting
+  `style.display = 'flex'` (a server re-render after an error renders `style="display:flex"`);
+  clicking the backdrop closes it. Don't redefine the modal CSS per page.
 - **Typeahead / autocomplete.** For a live "type to search" field, use the `.ac-wrap` / `.ac-menu` /
   `.ac-item` primitives in `base.html` with the shared `/static/article-lookup.js` helper
   (`attachArticleLookup({input, prefix, descTarget})`). It progressively enhances a plain text input
@@ -280,3 +285,4 @@ the same height (2.5rem) and radius (9px)** regardless of whether it's an `<a>`,
   a muted `.versions` line. Features add a card by returning a `HomeStat` (lists come from
   `core.home.recent_entries`); they never edit `home.html`.
 - **2026-12-15** — Change requests: "Raise change request" is a primary `.act-btn` on document and family pages; the CR panel on a document page is a plain definition table above Revisions.
+- **2026-12-17** — Dialogs: the Contacts address modal CSS is now the shared .modal pattern in base.html; first reused by Documents → Send.

@@ -805,6 +805,29 @@ are fixed; **"Edit"** changes only title, type and notes.
 **"Retire"** hides a document from the default lists and is reversible. Retiring a document does
 not retire its article number.
 
+### Sending a document by mail
+
+Admin and purchasing users can mail a revision straight from the document page. Each row of the
+Revisions table has a **"Send"** button (not shown on retired documents — retired documents can't
+be sent). It opens the **Send document** dialog with four fields, all prefilled and editable:
+
+- **To** — the email of the family's customer, when the Article Register family has a customer
+  prefix and a Contacts customer of that name has an email. Otherwise blank. Separate several
+  addresses with commas, semicolons or spaces.
+- **Cc** — your own email address, so you get a copy.
+- **Subject** — `number rev X: title`, e.g. `60-00012-1 rev A: Move connector J7`.
+- **Body** — a short greeting naming the document, signed with your name and Invector Labs.
+
+A file revision goes as an attachment (up to 20 MB; larger files are refused). A link document
+sends the link in the body instead of a file. The mail is sent from the company mailbox; replies
+go to you only when your account has an email address (an admin sets it under **Setup → Users**).
+Without one, the dialog says so and replies go to the shared mailbox.
+
+After sending, the page shows "Sent revision A to …" and the mail is added to the **Sent** list
+below the revisions: when, which revision, To, Cc, subject and who sent it. Everyone who can open
+the document sees the list. If something is wrong (a bad address, an empty subject, mail not set
+up on the server), the dialog stays open with your text kept and says what to fix.
+
 ### Change requests
 
 A change request (CR) records one requested change to a frozen baseline. It is a document of class
