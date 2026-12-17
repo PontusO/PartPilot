@@ -16,8 +16,8 @@ def _form(**over):
     return ChangeRequestForm(**base)
 
 
-def test_template_is_rev_b():
-    assert CR_TEMPLATE.name.endswith("RevB.docx") and CR_TEMPLATE.exists()
+def test_template_is_rev_c():
+    assert CR_TEMPLATE.name.endswith("RevC.docx") and CR_TEMPLATE.exists()
 
 
 def test_head_and_section_1_are_filled():
@@ -29,6 +29,7 @@ def test_head_and_section_1_are_filled():
         assert s in t, s
     assert "Name and company" not in t           # hint replaced
     assert "CR number: 60-00123-2" in t           # header underscores replaced
+    assert "Rev C." in t and "Rev B." not in t    # footer names the template revision
     assert "☑ Normal" in t and "☐ Urgent" in t and "☑ Raised" in t
 
 
@@ -63,3 +64,14 @@ def test_baseline_title_fills_first_column():
     rows = [[c.text for c in r.cells] for r in table.rows[1:3]]
     assert rows == [["Slice VB schematic", "54-00123-1", "B", "sheet 3"],
                     ["Slice VB layout", "55-00123-1", "A", ""]]
+
+
+def test_head_carries_the_cr_revision_and_its_date():
+    import io
+    import docx
+    head = docx.Document(io.BytesIO(fill_change_request(_form()))).tables[0]
+    assert [c.text for c in head.rows[0].cells] == ["CR number", "60-00123-2", "Date raised", "2026-12-15"]
+    assert [c.text for c in head.rows[1].cells] == ["Revision", "A", "Revision date", "2026-12-15"]
+    head = docx.Document(io.BytesIO(fill_change_request(
+        _form(revision="B", revision_date="2027-01-20")))).tables[0]
+    assert [c.text for c in head.rows[1].cells] == ["Revision", "B", "Revision date", "2027-01-20"]

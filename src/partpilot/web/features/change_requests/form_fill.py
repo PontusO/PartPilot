@@ -17,7 +17,7 @@ import docx.shared
 
 from ....config import PROJECT_ROOT
 
-CR_TEMPLATE: Path = PROJECT_ROOT / "templates" / "documents" / "iLabs_Change_Request_Form_RevB.docx"
+CR_TEMPLATE: Path = PROJECT_ROOT / "templates" / "documents" / "iLabs_Change_Request_Form_RevC.docx"
 
 
 @dataclass
@@ -46,6 +46,8 @@ class ChangeRequestForm:
     reason_benefit: str | None
     consequence: str | None
     attachments_note: str | None
+    revision: str = "A"                 # the CR document's own revision label, shown in the head
+    revision_date: str | None = None    # ISO date of that revision; defaults to date_raised
 
 
 def _drop_hint_style(run) -> None:
@@ -140,6 +142,7 @@ def fill_change_request(data: ChangeRequestForm, template: Path = CR_TEMPLATE) -
 
     for label, value in [
         ("CR number", data.cr_number), ("Date raised", data.date_raised),
+        ("Revision", data.revision), ("Revision date", data.revision_date or data.date_raised),
         ("Project", data.project), ("Customer", data.customer),
         ("Raised by", data.raised_by), ("iLabs contact", data.ilabs_contact),
         ("Decision needed by", data.decision_needed_by),

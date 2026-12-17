@@ -840,8 +840,8 @@ by**, **Contract reference**, **Title** (one line, at most 150 characters), the 
 documents (each document once; several sections go in one row) and the section 1 texts. **Title**,
 **Requested change** and **Raised by** are required; dates are entered as YYYY-MM-DD.
 
-Saving generates the CR form (Word) as revision **A**. Later states of the form are added with
-**Upload new revision**. The **Change request** panel on the document page shows the registered
+Saving generates the CR form (Word) as revision **A**; the form's head shows that revision and its
+date next to the CR number. Later states of the form are added with **Upload new revision**. The **Change request** panel on the document page shows the registered
 details. The status is `Raised` and is not editable in this release.
 
 **"Change requests"** on the Documents page opens the register (number, title, project, raised by,

@@ -209,6 +209,7 @@ async def create(request: Request):
             contract_reference=values["contract_reference"] or None, title=values["title"],
             baseline_docs=[BaselineDoc(b["code"], b["baseline_rev"], b["section"], b["title"])
                            for b in baseline],
+            revision="A", revision_date=values["date_raised"],
             baseline_today=values["baseline_today"] or None,
             requested_change=values["requested_change"], reason_benefit=values["reason_benefit"] or None,
             consequence=values["consequence"] or None,
