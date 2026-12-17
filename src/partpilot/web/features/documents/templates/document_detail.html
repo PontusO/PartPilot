@@ -6,10 +6,10 @@
 <div class="panel">
   <p class="note"><a href="/documents">← Documents</a></p>
   {% if sent_mail %}
-  <div class="badge ok" style="display:block; padding:.6rem .8rem; margin:.5rem 0;">Sent revision {{ sent_mail.rev }} to {{ sent_mail.to_addrs }}</div>
+  <div class="badge ok block" style="margin:.5rem 0;">Sent revision {{ sent_mail.rev }} to {{ sent_mail.to_addrs }}</div>
   {% endif %}
   {% if mail_error and not can_send %}
-  <div class="badge bad" style="display:block; padding:.6rem .8rem; margin:.5rem 0;">{{ mail_error }}</div>
+  <div class="badge bad block" style="margin:.5rem 0;">{{ mail_error }}</div>
   {% endif %}
   <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem;">
     <h1 style="margin:0; font-family:ui-monospace,monospace;">{{ doc.code }}
@@ -194,7 +194,7 @@
       <button type="button" class="quiet" onclick="closeSend()">✕</button>
     </div>
     {% if mail_error %}
-    <div class="badge bad" style="display:block; padding:.6rem .8rem; margin:.5rem 0;">{{ mail_error }}</div>
+    <div class="badge bad block" style="margin:.5rem 0;">{{ mail_error }}</div>
     {% endif %}
     <form id="sendForm" method="post"
           {% if open_rev %}action="/documents/{{ doc.id }}/revisions/{{ open_rev.id }}/send"{% endif %}>

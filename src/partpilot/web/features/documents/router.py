@@ -466,14 +466,21 @@ async def send(request: Request, document_id: int, revision_id: int):
     attachment = None
     if rev["rel_path"]:
         target = (documents_dir / rev["rel_path"]).resolve()
-        if not target.is_relative_to(documents_dir.resolve()) or not target.is_file():
+
+        def load():
+            if not target.is_relative_to(documents_dir.resolve()) or not target.is_file():
+                return None, None
+            size = target.stat().st_size
+            return size, (target.read_bytes() if size <= MAX_MAIL_BYTES else None)
+
+        size, data = await run_in_threadpool(load)
+        if size is None:
             return fail(f"The file for revision {rev['rev']} is missing on disk.")
-        size = target.stat().st_size
-        if size > MAX_MAIL_BYTES:
+        if data is None:
             return fail(f"The file is {size / 1048576:.1f} MB; mails are limited to "
                         f"{MAX_MAIL_BYTES // 1048576} MB.")
         attachment = mail.Attachment(
-            filename=rev["filename"] or target.name, data=target.read_bytes(),
+            filename=rev["filename"] or target.name, data=data,
             content_type=rev["content_type"] or "application/octet-stream")
     reply_to = user.email or None
     try:

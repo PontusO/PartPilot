@@ -69,6 +69,7 @@ def test_send_file_revision_records_and_flashes(tmp_path, sent):
     assert len(rows) == 1 and rows[0]["to_addrs"] == "a@kund.se, b@kund.se" and rows[0]["sent_by"] == "buyer" and rows[0]["attachment"] == "sch.pdf"
     page = buyer.get(r.headers["location"]).text
     assert "Sent revision A to a@kund.se, b@kund.se" in page and "Rev A" in page and "Not sent yet." not in page
+    assert 'class="badge ok block"' in page
 
 def test_send_link_revision_has_no_attachment_and_url_in_body(tmp_path, sent):
     app = _app(tmp_path); buyer = _login(app, "buyer")
@@ -108,6 +109,7 @@ def test_not_configured_and_mail_error(tmp_path, monkeypatch):
     monkeypatch.setenv("SMTP_HOST", "")
     r = _send(buyer, doc_id, rev_id)
     assert r.status_code == 400 and "Mail isn&#39;t configured" in r.text
+    assert 'badge bad block' in r.text
     monkeypatch.setenv("SMTP_HOST", "send.one.com")
     def boom(settings, **kw): raise mail.MailError("Could not reach send.one.com:465.")
     monkeypatch.setattr(mail, "send_mail", boom)

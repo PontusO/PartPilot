@@ -115,6 +115,7 @@ the same height (2.5rem) and radius (9px)** regardless of whether it's an `<a>`,
   primary action is an `.act-btn`, Cancel a `button.quiet`. Open it by setting
   `style.display = 'flex'` (a server re-render after an error renders `style="display:flex"`);
   clicking the backdrop closes it. Don't redefine the modal CSS per page.
+  A full-width notice (success flash, inline error) is `.badge.ok.block` / `.badge.bad.block` — normal case, wrapping — never a bare `.badge`.
 - **Typeahead / autocomplete.** For a live "type to search" field, use the `.ac-wrap` / `.ac-menu` /
   `.ac-item` primitives in `base.html` with the shared `/static/article-lookup.js` helper
   (`attachArticleLookup({input, prefix, descTarget})`). It progressively enhances a plain text input
@@ -285,4 +286,4 @@ the same height (2.5rem) and radius (9px)** regardless of whether it's an `<a>`,
   a muted `.versions` line. Features add a card by returning a `HomeStat` (lists come from
   `core.home.recent_entries`); they never edit `home.html`.
 - **2026-12-15** — Change requests: "Raise change request" is a primary `.act-btn` on document and family pages; the CR panel on a document page is a plain definition table above Revisions.
-- **2026-12-17** — Dialogs: the Contacts address modal CSS is now the shared .modal pattern in base.html; first reused by Documents → Send.
+- **2026-12-17** — Dialogs: the Contacts address modal CSS is now the shared .modal pattern in base.html; first reused by Documents → Send; `.badge.block` added for block notices.

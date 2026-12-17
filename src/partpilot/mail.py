@@ -10,13 +10,14 @@ from __future__ import annotations
 import os
 import re
 import smtplib
+import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 
 from dotenv import load_dotenv
 
-_ADDRESS = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_ADDRESS = re.compile(r'^[^@\s<>()\[\]":,;\\]+@[^@\s<>()\[\]":,;\\]+\.[^@\s<>()\[\]":,;\\]+$')
 _TIMEOUT = 30
 
 
@@ -40,9 +41,10 @@ class MailSettings:
         def get(key: str) -> str:
             return (os.getenv(key) or "").strip()
 
+        digits = re.match(r"\d+", get("SMTP_PORT"))
         return cls(
             host=get("SMTP_HOST"),
-            port=int(get("SMTP_PORT") or 465),
+            port=int(digits.group()) if digits else 465,
             user=get("SMTP_USER"),
             password=get("SMTP_PASSWORD"),
             from_addr=get("MAIL_FROM"),
@@ -72,7 +74,7 @@ def parse_addresses(text: str | None) -> list[str]:
 
 def display_from(settings: MailSettings) -> str:
     if settings.from_name:
-        return f"{settings.from_name} <{settings.from_addr}>"
+        return formataddr((settings.from_name, settings.from_addr))
     return settings.from_addr
 
 
@@ -108,20 +110,25 @@ def send_mail(
             attachment.data, maintype=maintype, subtype=subtype, filename=attachment.filename
         )
 
+    ctx = ssl.create_default_context()
     try:
         if settings.port == 465:
-            client = smtplib.SMTP_SSL(settings.host, settings.port, timeout=_TIMEOUT)
+            client = smtplib.SMTP_SSL(settings.host, settings.port, timeout=_TIMEOUT, context=ctx)
         else:
             client = smtplib.SMTP(settings.host, settings.port, timeout=_TIMEOUT)
         with client as smtp:
             if settings.port != 465:
-                smtp.starttls()
+                smtp.starttls(context=ctx)
             if settings.user:
                 smtp.login(settings.user, settings.password)
-            smtp.send_message(msg)
+            refused = smtp.send_message(msg)
+        if refused:
+            raise MailError(f"Mail server refused recipient(s): {', '.join(sorted(refused))}.")
     except smtplib.SMTPAuthenticationError as exc:
         raise MailError(f"Mail server refused the login for {settings.user}.") from exc
     except smtplib.SMTPException as exc:
         raise MailError(f"Mail server error: {exc}") from exc
+    except ssl.SSLCertVerificationError as exc:
+        raise MailError(f"Mail server certificate for {settings.host} could not be verified.") from exc
     except OSError as exc:
         raise MailError(f"Could not reach {settings.host}:{settings.port}.") from exc
