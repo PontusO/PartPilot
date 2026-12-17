@@ -237,7 +237,7 @@ defaults.**
 
 | Where | What |
 |-------|------|
-| `.env` (git-ignored, from `.env.example`) | `DIGIKEY_CLIENT_ID/SECRET`, `DIGIKEY_SANDBOX`, `DIGIKEY_LOCALE_*`, `MOUSER_API_KEY`, `DEVMGMT_*`, `PARTPILOT_SECRET_KEY`, `PARTPILOT_ADMIN_USER/PASSWORD`, `PARTPILOT_DATA_DIR`, `PARTPILOT_DB` |
+| `.env` (git-ignored, from `.env.example`) | `DIGIKEY_CLIENT_ID/SECRET`, `DIGIKEY_SANDBOX`, `DIGIKEY_LOCALE_*`, `MOUSER_API_KEY`, `DEVMGMT_*`, `PARTPILOT_SECRET_KEY`, `PARTPILOT_ADMIN_USER/PASSWORD`, `PARTPILOT_DATA_DIR`, `PARTPILOT_DB`, `SMTP_HOST/PORT/USER/PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME` (outgoing mail for Documents → Send) |
 | `config/settings.yaml` (git-ignored, from `settings.example.yaml`) | resolver defaults: `build_qty`, `currency`, `reel_threshold`, `confidence_threshold`, match `weights`, default passive tolerance/dielectric/voltage, `dnp_values` |
 | `config/column_mappings.yaml` | BOM column aliases (which header means *Value*, *Device*, *Refdes*, …) |
 | `config/device_lookup.yaml` | device → MPN / query rules |
