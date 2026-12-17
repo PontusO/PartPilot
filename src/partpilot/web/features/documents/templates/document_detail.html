@@ -82,29 +82,6 @@
   {% endfor %}
   {% endif %}
 
-  {% if linked_change_requests %}
-  <h2 style="font-size:1.05rem; margin-top:1.4rem;">Change requests</h2>
-  <div style="overflow-x:auto;">
-    <table>
-      <thead><tr><th>Number</th><th>Title</th><th>Status</th><th>Priority</th><th>Raised</th>
-        <th>Baseline rev</th><th>Section</th></tr></thead>
-      <tbody>
-        {% for c in linked_change_requests %}
-        <tr>
-          <td><a href="/documents/{{ c.document_id }}">{{ c.code }}</a>{% if c.retired %} <span class="badge bad">retired</span>{% endif %}</td>
-          <td>{{ c.title }}</td>
-          <td>{{ (c.status or '—')|capitalize }}</td>
-          <td>{{ (c.priority or '—')|capitalize }}</td>
-          <td class="note">{{ c.date_raised or '—' }}</td>
-          <td>{{ c.baseline_rev or '—' }}</td>
-          <td>{{ c.section or '—' }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% endif %}
-
   <h2 style="font-size:1.05rem; margin-top:1.4rem;">Revisions</h2>
   <div style="overflow-x:auto;">
     <table>
@@ -145,6 +122,29 @@
       </tbody>
     </table>
   </div>
+
+  {% if linked_change_requests %}
+  <h2 style="font-size:1.05rem; margin-top:1.4rem;">Change requests</h2>
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr><th>Number</th><th>Title</th><th>Status</th><th>Priority</th><th>Raised</th>
+        <th>Baseline rev</th><th>Section</th></tr></thead>
+      <tbody>
+        {% for c in linked_change_requests %}
+        <tr>
+          <td><a href="/documents/{{ c.document_id }}">{{ c.code }}</a>{% if c.retired %} <span class="badge bad">retired</span>{% endif %}</td>
+          <td>{{ c.title }}</td>
+          <td>{{ (c.status or '—')|capitalize }}</td>
+          <td>{{ (c.priority or '—')|capitalize }}</td>
+          <td class="note">{{ c.date_raised or '—' }}</td>
+          <td>{{ c.baseline_rev or '—' }}</td>
+          <td>{{ c.section or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
 
   <h2 style="font-size:1.05rem; margin-top:1.4rem;">Sent</h2>
   <div style="overflow-x:auto;">
