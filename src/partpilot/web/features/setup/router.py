@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from partpilot.config import Settings
+from partpilot.mail import parse_addresses
 
 from partpilot.fortnox import FortnoxError
 from partpilot.fortnox.client import authorize_url, exchange_code
@@ -151,6 +152,19 @@ def users_page(request: Request):
     return _users_page(request)
 
 
+_EMAIL_ERROR = "Enter one email address, like name@invector.se."
+
+
+def _valid_email(value: str) -> bool:
+    """Empty is allowed (clears the address); otherwise exactly one address."""
+    if not value:
+        return True
+    try:
+        return len(parse_addresses(value)) == 1
+    except ValueError:
+        return False
+
+
 @router.post("/users", response_class=HTMLResponse)
 async def add_user(request: Request):
     require_role(request, SETUP_ROLES)
@@ -160,12 +174,15 @@ async def add_user(request: Request):
     password = form.get("password") or ""
     full_name = (form.get("full_name") or "").strip()
     role = (form.get("role") or "").strip()
+    email = (form.get("email") or "").strip()
     if not username or not password:
         return _users_page(request, error="Username and password are required.", status=400)
     if role not in ROLES:
         return _users_page(request, error=f"Unknown group {role!r}.", status=400)
+    if not _valid_email(email):
+        return _users_page(request, error=_EMAIL_ERROR, status=400)
     try:
-        store.create_user(username, password, role=role, full_name=full_name)
+        store.create_user(username, password, role=role, full_name=full_name, email=email)
     except sqlite3.IntegrityError:
         return _users_page(request, error=f"A user named {username!r} already exists.", status=400)
     return _users_page(request, saved=f"User {username!r} added.")
@@ -189,6 +206,21 @@ async def change_role(request: Request, user_id: int):
                            "promote someone else to admin first.", status=400)
     store.update_role(user_id, role)
     return _users_page(request, saved=f"{target.username} is now in the {role} group.")
+
+
+@router.post("/users/{user_id}/email", response_class=HTMLResponse)
+async def set_user_email(request: Request, user_id: int):
+    require_role(request, SETUP_ROLES)
+    store = request.app.state.store
+    target = store.get_any(user_id)
+    form = await request.form()
+    email = (form.get("email") or "").strip()
+    if target is None:
+        return _users_page(request, error="No such user.", status=404)
+    if not _valid_email(email):
+        return _users_page(request, error=_EMAIL_ERROR, status=400)
+    store.set_email(user_id, email)
+    return _users_page(request, saved=f"Email for {target.username} saved.")
 
 
 @router.post("/users/{user_id}/password", response_class=HTMLResponse)

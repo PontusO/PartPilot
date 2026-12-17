@@ -868,7 +868,9 @@ Admin only. Each tool is a tile on the Setup & Tools page.
   off if orders should be confirmed by hand after the acknowledgement goes out.
 - **Pricing settings.** The **Default overhead factor (material → loaded cost)**, 1.30 by default.
   A part's own factor overrides it. This is overhead, not profit.
-- **Users.** Add people with **"Add user"** (username, full name, password, group). Change a user's
+- **Users.** Add people with **"Add user"** (username, full name, **email**, password, group). **"Save email"** sets the address
+  replies go to when that person mails a document (see *Documents → Sending a document by mail*).
+  Change a user's
   group from the dropdown, **"Reset"** a password, **"Deactivate"** an account that should no
   longer sign in (its name stays on past records) and **"Reactivate"** it later. **"Delete"** works
   only for accounts that never signed in. You cannot change or deactivate your own account, nor the
