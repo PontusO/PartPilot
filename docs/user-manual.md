@@ -898,6 +898,7 @@ Admin only. Each tool is a tile on the Setup & Tools page.
   longer sign in (its name stays on past records) and **"Reactivate"** it later. **"Delete"** works
   only for accounts that never signed in. You cannot change or deactivate your own account, nor the
   last admin.
+- **Mail.** Shows the outgoing-mail settings read from the server's .env (server, mailbox, From address, whether the password is set) and whether mail is **Configured**. **"Send test mail"** sends a short test to the address you enter. Documents are mailed with *Documents → "Send"*.
 - **Webshop settings** and **Sync webshop.** Connect the WooCommerce store with a Read/Write API
   key and optionally a **Daily automatic sync time**. **"Preview (no changes)"** shows what a sync
   would do; **"Apply sync"** pulls sales into PartPilot as WOOSALE movements, creates missing

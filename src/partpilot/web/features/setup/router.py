@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import socket
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -20,6 +21,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from partpilot.config import Settings
+from partpilot import mail
 from partpilot.mail import parse_addresses
 
 from partpilot.fortnox import FortnoxError
@@ -68,6 +70,9 @@ TOOLS = [
     {"label": "Users", "url": "/setup/users", "icon": "👤",
      "description": "Add people, set the group (role) they belong to, reset passwords and "
                     "deactivate accounts that should no longer log in."},
+    {"label": "Mail", "url": "/setup/mail", "icon": "✉️",
+     "description": "Outgoing mail for Documents → Send: shows the SMTP settings from .env and "
+                    "sends a test mail."},
     {"label": "Webshop settings", "url": "/setup/webshop", "icon": "🛒",
      "description": "Connect the WooCommerce webshop (store URL + read-only API keys) used to "
                     "pull product stock into PartPilot."},
@@ -833,3 +838,42 @@ async def part_cleanup_run(request: Request):
         repo.set_part_mpn(db, pid, mpn, mfr)
         applied.append((pid, mpn))
     return _cleanup_page(request, summary={"kind": "apply", "applied": applied, "skipped": skipped})
+
+
+def _mail_page(request: Request, user, *, to: str = "", sent: str | None = None,
+               error: str | None = None, status: int = 200):
+    settings = mail.MailSettings.from_env()
+    return request.app.state.templates.TemplateResponse(
+        request, "mail.html",
+        {"settings": settings, "from_display": mail.display_from(settings) if settings.from_addr else "",
+         "to": to or user.email, "sent": sent, "error": error},
+        status_code=status,
+    )
+
+
+@router.get("/mail", response_class=HTMLResponse)
+def mail_page(request: Request):
+    user = require_role(request, SETUP_ROLES)
+    return _mail_page(request, user)
+
+
+@router.post("/mail/test", response_class=HTMLResponse)
+async def mail_test(request: Request):
+    user = require_role(request, SETUP_ROLES)
+    form = await request.form()
+    raw = str(form.get("to") or "")
+    try:
+        addrs = parse_addresses(raw)
+    except ValueError:
+        addrs = []
+    if len(addrs) != 1:
+        return _mail_page(request, user, to=raw, error="Enter one email address.", status=400)
+    try:
+        await run_in_threadpool(
+            mail.send_mail, mail.MailSettings.from_env(), to=addrs, cc=[], reply_to=None,
+            subject="PartPilot test mail",
+            body=f"This is a test mail from PartPilot at {socket.gethostname()}.",
+            attachment=None)
+    except mail.MailError as exc:
+        return _mail_page(request, user, to=raw, error=str(exc), status=502)
+    return _mail_page(request, user, to=raw, sent=f"Test mail sent to {addrs[0]}.")
