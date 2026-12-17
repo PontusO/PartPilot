@@ -31,6 +31,7 @@ class User:
     role: str
     full_name: str = ""
     active: bool = True
+    email: str = ""
 
 
 def _hash_password(password: str, salt: bytes) -> str:
@@ -71,6 +72,8 @@ class UserStore:
                 conn.execute("ALTER TABLE users ADD COLUMN full_name TEXT NOT NULL DEFAULT ''")
             if "active" not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+            if "email" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
             if "last_login_at" not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN last_login_at TEXT")
 
@@ -79,6 +82,7 @@ class UserStore:
         return User(
             id=row["id"], username=row["username"], role=row["role"],
             full_name=row["full_name"] or "", active=bool(row["active"]),
+            email=row["email"] or "",
         )
 
     def count(self) -> int:
@@ -96,12 +100,13 @@ class UserStore:
         """All users, including inactive ones, ordered by username."""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, username, role, full_name, active, last_login_at "
+                "SELECT id, username, role, full_name, active, email, last_login_at "
                 "FROM users ORDER BY username"
             ).fetchall()
         return [
             User(id=r["id"], username=r["username"], role=r["role"],
-                 full_name=r["full_name"] or "", active=bool(r["active"]))
+                 full_name=r["full_name"] or "", active=bool(r["active"]),
+                 email=r["email"] or "")
             for r in rows
         ]
 
@@ -114,18 +119,19 @@ class UserStore:
         return bool(row and row["last_login_at"])
 
     def create_user(self, username: str, password: str, role: str = "purchasing",
-                    full_name: str = "") -> User:
+                    full_name: str = "", email: str = "") -> User:
         if role not in ROLES:
             raise ValueError(f"unknown role {role!r}; expected one of {ROLES}")
         salt = secrets.token_bytes(16)
         pw_hash = _hash_password(password, salt)
         with self._connect() as conn:
             cur = conn.execute(
-                "INSERT INTO users (username, salt, password_hash, role, full_name) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (username, salt.hex(), pw_hash, role, full_name),
+                "INSERT INTO users (username, salt, password_hash, role, full_name, email) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (username, salt.hex(), pw_hash, role, full_name, email),
             )
-            return User(id=cur.lastrowid, username=username, role=role, full_name=full_name)
+            return User(id=cur.lastrowid, username=username, role=role, full_name=full_name,
+                        email=email)
 
     def verify(self, username: str, password: str) -> User | None:
         """Return the User on correct credentials, else None (constant-ish time).
@@ -134,7 +140,7 @@ class UserStore:
         """
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT id, username, salt, password_hash, role, full_name, active "
+                "SELECT id, username, salt, password_hash, role, full_name, active, email "
                 "FROM users WHERE username = ?",
                 (username,),
             ).fetchone()
@@ -155,7 +161,7 @@ class UserStore:
         """Return an *active* user by id, else None (a deactivated session resolves to None)."""
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT id, username, role, full_name, active FROM users "
+                "SELECT id, username, role, full_name, active, email FROM users "
                 "WHERE id = ? AND active = 1",
                 (user_id,),
             ).fetchone()
@@ -165,7 +171,7 @@ class UserStore:
         """Return a user by id regardless of active state — for admin management screens."""
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT id, username, role, full_name, active FROM users WHERE id = ?",
+                "SELECT id, username, role, full_name, active, email FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
         return self._user(row) if row else None
@@ -196,6 +202,10 @@ class UserStore:
             conn.execute(
                 "UPDATE users SET full_name = ? WHERE id = ?", (full_name, user_id)
             )
+
+    def set_email(self, user_id: int, email: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET email = ? WHERE id = ?", (email, user_id))
 
     def delete(self, user_id: int) -> None:
         with self._connect() as conn:

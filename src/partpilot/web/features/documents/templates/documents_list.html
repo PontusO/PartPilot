@@ -7,11 +7,10 @@
   <p class="note">Controlled documents — each carries its Article Register number, with revision
     history. Source code is stored as a link to GitHub, never copied in.</p>
 
-  {% if can_edit %}
   <div class="act-bar">
-    <a href="/documents/new" class="act-btn">New document</a>
+    {% if can_edit %}<a href="/documents/new" class="act-btn">New document</a>{% endif %}
+    <a href="/change-requests" class="act-btn secondary">Change requests</a>
   </div>
-  {% endif %}
 
   <form method="get" action="/documents"
         style="display:flex; gap:.6rem; flex-wrap:wrap; align-items:flex-end; margin-bottom:1rem;">

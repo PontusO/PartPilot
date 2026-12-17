@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Raise change request · Change requests{% endblock %}
+{% block content %}
+<div class="panel" style="max-width:820px;">
+  <p style="margin-bottom:.4rem;"><a href="/article-register/{{ ctx.running_no }}">← Family {{ '%05d'|format(ctx.running_no) }}</a></p>
+  <h1>Raise change request</h1>
+  <p class="note">Class 60 · will be numbered
+    <b style="font-family:ui-monospace,monospace;">{{ predicted_code }}</b>
+    in family {{ '%05d'|format(ctx.running_no) }}</p>
+
+  {% if error %}
+  <div class="badge bad" style="display:block; padding:.6rem .8rem; margin:.5rem 0;">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/change-requests/new">
+    <input type="hidden" name="running_no" value="{{ ctx.running_no }}">
+
+    <fieldset style="border:1px solid var(--line); border-radius:9px; margin:.8rem 0; padding:.4rem 1rem 1rem;">
+      <legend>Head</legend>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0 1rem;">
+        <div>
+          <label for="date_raised">Date raised</label>
+          <input id="date_raised" name="date_raised" type="date" value="{{ values.date_raised }}">
+        </div>
+        <div>
+          <label for="project">Project</label>
+          <input id="project" name="project" type="text" value="{{ values.project }}">
+        </div>
+        <div>
+          <label for="customer">Customer</label>
+          <input id="customer" name="customer" type="text" list="customers" value="{{ values.customer }}">
+          <datalist id="customers">
+            {% for name in customers %}<option value="{{ name }}">{% endfor %}
+          </datalist>
+        </div>
+        <div>
+          <label for="raised_by">Raised by <span class="note">(required)</span></label>
+          <input id="raised_by" name="raised_by" type="text" value="{{ values.raised_by }}"
+                 placeholder="Name, company" required>
+        </div>
+        <div>
+          <label for="ilabs_contact">iLabs contact</label>
+          <input id="ilabs_contact" name="ilabs_contact" type="text" value="{{ values.ilabs_contact }}">
+        </div>
+        <div>
+          <label for="decision_needed_by">Decision needed by</label>
+          <input id="decision_needed_by" name="decision_needed_by" type="date"
+                 value="{{ values.decision_needed_by }}">
+        </div>
+        <div>
+          <label for="contract_reference">Contract reference</label>
+          <input id="contract_reference" name="contract_reference" type="text"
+                 value="{{ values.contract_reference }}">
+        </div>
+        <div>
+          <label style="margin-bottom:.2rem;">Priority</label>
+          <div style="display:flex; gap:1.2rem; align-items:center;">
+            <label class="check" style="margin-top:0;"><input type="radio" name="priority" value="normal"
+                   {{ 'checked' if values.priority != 'urgent' else '' }}> Normal</label>
+            <label class="check" style="margin-top:0;"><input type="radio" name="priority" value="urgent"
+                   {{ 'checked' if values.priority == 'urgent' else '' }}> Urgent</label>
+          </div>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset style="border:1px solid var(--line); border-radius:9px; margin:.8rem 0; padding:.4rem 1rem 1rem;">
+      <legend>1 Requested change</legend>
+
+      <label for="title">Title <span class="note">(required)</span></label>
+      <input id="title" name="title" type="text" value="{{ values.title }}" required
+             placeholder="e.g. Move J7 to the board edge">
+
+      <label>Affected documents <span class="note">(baseline today)</span></label>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Document</th><th>Rev</th><th>Section</th></tr></thead>
+          <tbody>
+            {% for row in values.baseline %}
+            <tr>
+              <td>
+                <select name="baseline_document_id"
+                        style="width:100%; padding:.45rem .55rem; background:#0d1219; color:var(--fg);
+                               border:1px solid var(--line); border-radius:7px;">
+                  <option value="">—</option>
+                  {% for c in candidates %}
+                  <option value="{{ c.id }}" {{ 'selected' if row.document_id|string == c.id|string else '' }}>{{ c.code }} — {{ c.title }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td><input name="baseline_rev" type="text" value="{{ row.rev }}" style="width:80px;"></td>
+              <td><input name="baseline_section" type="text" value="{{ row.section }}"></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <label for="baseline_today">Baseline today</label>
+      <textarea id="baseline_today" name="baseline_today" rows="3">{{ values.baseline_today }}</textarea>
+
+      <label for="requested_change">Requested change <span class="note">(required)</span></label>
+      <textarea id="requested_change" name="requested_change" rows="3" required>{{ values.requested_change }}</textarea>
+
+      <label for="reason_benefit">Reason / benefit</label>
+      <textarea id="reason_benefit" name="reason_benefit" rows="3">{{ values.reason_benefit }}</textarea>
+
+      <label for="consequence">Consequence if not done</label>
+      <textarea id="consequence" name="consequence" rows="3">{{ values.consequence }}</textarea>
+
+      <label for="attachments_note">Attachments</label>
+      <textarea id="attachments_note" name="attachments_note" rows="3">{{ values.attachments_note }}</textarea>
+    </fieldset>
+
+    <div class="act-bar">
+      <button type="submit" class="act-btn">Raise change request</button>
+      <a class="act-btn secondary" href="/article-register/{{ ctx.running_no }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

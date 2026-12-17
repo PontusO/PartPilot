@@ -32,6 +32,7 @@ from .features.catalog import feature as catalog_feature
 from .features.contacts import feature as contacts_feature
 from .features.customer_orders import feature as customer_orders_feature
 from .features.despatch import feature as despatch_feature
+from .features.change_requests import feature as change_requests_feature
 from .features.documents import feature as documents_feature
 from .features.goods_receipts import feature as goods_receipts_feature
 from .features.help import feature as help_feature
@@ -51,6 +52,7 @@ FEATURES = [
     catalog_feature,                                                         # Parts (order 10)
     article_register_feature,                                                # Article Register (nav order 62, below Contacts); soft-joins parts by code
     documents_feature,                                                       # Documents (order 16); soft-joins article_numbers/parts by code
+    change_requests_feature,                                                 # FK → documents(id); no nav (reached through Documents)
     assemblies_feature,                                                      # order 20
     purchasing_feature,                                                      # order 50
     contacts_feature,                                                        # order 60

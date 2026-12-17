@@ -97,3 +97,19 @@ def test_count_active_admins_and_delete(tmp_path):
     n = store.count()
     store.delete(a.id)
     assert store.count() == n - 1 and store.get(a.id) is None
+
+
+def test_email_column_added_to_existing_db_and_roundtrips(tmp_path):
+    import sqlite3
+    db = tmp_path / "u.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE,"
+                 " salt TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'purchasing',"
+                 " created_at TEXT NOT NULL DEFAULT (datetime('now')))")
+    conn.commit(); conn.close()
+    store = UserStore(db)                                   # must add the column, not fail
+    u = store.create_user("anna", "pw", role="purchasing", email="anna@invector.se")
+    assert u.email == "anna@invector.se" and store.get(u.id).email == "anna@invector.se"
+    assert store.verify("anna", "pw").email == "anna@invector.se"
+    store.set_email(u.id, "")
+    assert store.get_any(u.id).email == "" and store.list_users()[0].email == ""

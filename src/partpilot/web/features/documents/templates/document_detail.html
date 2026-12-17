@@ -2,8 +2,15 @@
 {% block title %}{{ doc.code }} · Documents{% endblock %}
 {% macro human_size(n) %}{% if n is none %}—{% elif n < 1024 %}{{ n }} B{% elif n < 1048576 %}{{ (n / 1024)|round(1) }} KB{% else %}{{ (n / 1048576)|round(1) }} MB{% endif %}{% endmacro %}
 {% block content %}
+{% set can_send = can_edit and not doc.retired %}
 <div class="panel">
   <p class="note"><a href="/documents">← Documents</a></p>
+  {% if sent_mail %}
+  <div class="badge ok block" style="margin:.5rem 0;">Sent revision {{ sent_mail.rev }} to {{ sent_mail.to_addrs }}</div>
+  {% endif %}
+  {% if mail_error and not can_send %}
+  <div class="badge bad block" style="margin:.5rem 0;">{{ mail_error }}</div>
+  {% endif %}
   <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem;">
     <h1 style="margin:0; font-family:ui-monospace,monospace;">{{ doc.code }}
       <span class="badge muted">{{ doc.prefix }} — {{ doc.prefix_label or '?' }}</span>
@@ -18,6 +25,7 @@
 
   {% if can_edit %}
   <div class="act-bar">
+    {% if can_raise %}<a href="/change-requests/new?running_no={{ doc.running_no }}&document_id={{ doc.id }}" class="act-btn">Raise change request</a>{% endif %}
     <a href="/documents/{{ doc.id }}/edit" class="act-btn secondary">Edit</a>
     <form method="post" action="/documents/{{ doc.id }}/retire" style="display:inline; margin:0;">
       <button type="submit" class="act-btn secondary">{{ 'Restore' if doc.retired else 'Retire' }}</button>
@@ -36,6 +44,42 @@
     <a href="{{ doc.external_url }}" target="_blank" rel="noopener">{{ doc.external_url }}</a>
     {% if doc.ext_ref %}<span class="badge muted">{{ doc.ext_ref }}</span>{% endif %}
     {% if doc.ext_path %}<span class="note">/{{ doc.ext_path }}</span>{% endif %}</p>
+  {% endif %}
+
+  {% if change_request %}
+  {% set cr = change_request %}
+  <h2 style="font-size:1.05rem; margin-top:1.4rem;">Change request</h2>
+  <table style="max-width:40rem;">
+    <tbody>
+      <tr><th>Status</th><td>{{ cr.status|capitalize }}</td></tr>
+      <tr><th>Date raised</th><td>{{ cr.date_raised or '—' }}</td></tr>
+      <tr><th>Priority</th><td>{{ (cr.priority or '—')|capitalize }}</td></tr>
+      <tr><th>Decision needed by</th><td>{{ cr.decision_needed_by or '—' }}</td></tr>
+      <tr><th>Raised by</th><td>{{ cr.raised_by or '—' }}</td></tr>
+      <tr><th>iLabs contact</th><td>{{ cr.ilabs_contact or '—' }}</td></tr>
+      <tr><th>Customer</th><td>{{ cr.customer or '—' }}</td></tr>
+      <tr><th>Project</th><td>{{ cr.project or '—' }}</td></tr>
+      <tr><th>Contract reference</th><td>{{ cr.contract_reference or '—' }}</td></tr>
+    </tbody>
+  </table>
+  <h3 style="font-size:.95rem; margin-top:1rem;">Affected baseline documents</h3>
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr><th>Number</th><th>Title</th><th>Revision</th><th>Section</th></tr></thead>
+      <tbody>
+        {% for b in cr.baseline %}
+        <tr><td><a href="/documents/{{ b.document_id }}">{{ b.code }}</a></td><td>{{ b.title }}</td>
+          <td>{{ b.baseline_rev or '—' }}</td><td>{{ b.section or '—' }}</td></tr>
+        {% else %}
+        <tr><td colspan="4" class="note">None listed.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% for label, value in [('Baseline today', cr.baseline_today), ('Requested change', cr.requested_change), ('Reason / benefit', cr.reason_benefit), ('Consequence if not done', cr.consequence), ('Attachments', cr.attachments_note)] %}
+  <p class="note" style="margin-top:.8rem; margin-bottom:0;">{{ label }}</p>
+  <p class="note" style="white-space:pre-line; color:var(--fg); margin-top:.2rem;">{{ value or '—' }}</p>
+  {% endfor %}
   {% endif %}
 
   <h2 style="font-size:1.05rem; margin-top:1.4rem;">Revisions</h2>
@@ -60,6 +104,11 @@
             <button type="button" class="ghost"
                     onclick="location.href='/documents/{{ doc.id }}/revisions/{{ r.id }}/download'">Download</button>
             {% endif %}
+            {% if can_send %}
+            <button type="button" class="ghost" data-action="/documents/{{ doc.id }}/revisions/{{ r.id }}/send"
+                    data-rev="{{ r.rev }}" data-subject="{{ prefills[r.id].subject }}"
+                    data-body="{{ prefills[r.id].body }}" onclick="openSend(this)">Send</button>
+            {% endif %}
             {% if can_edit and not r.is_current %}
             <form method="post" action="/documents/{{ doc.id }}/revisions/{{ r.id }}/set-current"
                   style="display:inline; margin:0;">
@@ -70,6 +119,27 @@
         </tr>
         {% endfor %}
         {% if not doc.revisions %}<tr><td colspan="6" class="note">No revisions yet.</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 style="font-size:1.05rem; margin-top:1.4rem;">Sent</h2>
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr><th>Sent</th><th>Rev</th><th>To</th><th>Cc</th><th>Subject</th><th>By</th></tr></thead>
+      <tbody>
+        {% for m in mails %}
+        <tr>
+          <td class="note" style="white-space:nowrap;">{{ m.sent_at }}</td>
+          <td>{{ m.rev }} <span class="note">{{ '(' ~ m.attachment ~ ')' if m.attachment else '—' }}</span></td>
+          <td>{{ m.to_addrs }}</td>
+          <td class="note">{{ m.cc_addrs or '' }}</td>
+          <td>{{ m.subject }}</td>
+          <td class="note">{{ m.sent_by }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="note">Not sent yet.</td></tr>
+        {% endfor %}
       </tbody>
     </table>
   </div>
@@ -113,4 +183,58 @@
   {% endif %}
   {% endif %}
 </div>
+
+{% if can_send %}
+{% set open_rev = (doc.revisions | selectattr('id', 'equalto', mail_open_rev) | first) if mail_open_rev else none %}
+<div id="sendModal" class="modal" data-customer="{{ customer_email }}" data-sender="{{ sender_email }}"
+     {% if open_rev %}style="display:flex"{% endif %}>
+  <div class="modal-card">
+    <div class="modal-head">
+      <b>Send document</b>
+      <button type="button" class="quiet" onclick="closeSend()">✕</button>
+    </div>
+    {% if mail_error %}
+    <div class="badge bad block" style="margin:.5rem 0;">{{ mail_error }}</div>
+    {% endif %}
+    <form id="sendForm" method="post"
+          {% if open_rev %}action="/documents/{{ doc.id }}/revisions/{{ open_rev.id }}/send"{% endif %}>
+      <p class="note" style="margin:0;">Revision <b id="sendRev">{{ open_rev.rev if open_rev else '' }}</b></p>
+      <label for="mail_to">To</label>
+      <input id="mail_to" name="to" type="text" required value="{{ mail_values.get('to', '') }}">
+      <label for="mail_cc">Cc</label>
+      <input id="mail_cc" name="cc" type="text" value="{{ mail_values.get('cc', '') }}">
+      <label for="mail_subject">Subject</label>
+      <input id="mail_subject" name="subject" type="text" value="{{ mail_values.get('subject', '') }}">
+      <label for="mail_body">Body</label>
+      <textarea id="mail_body" name="body" rows="10" style="width:100%;">{{ mail_values.get('body', '') }}</textarea>
+      <p class="note">Sent from {{ mail_from or 'the company mailbox' }}.
+        {% if sender_email %}Replies go to {{ sender_email }}.{% else %}Your account has no email address, so replies go to the shared mailbox — ask an admin to add one under Setup → Users.{% endif %}</p>
+      <div style="margin-top:1rem; display:flex; gap:.7rem;">
+        <button type="submit" class="act-btn">Send</button>
+        <button type="button" class="quiet" onclick="closeSend()">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+  (function () {
+    const modal = document.getElementById('sendModal');
+    const form = document.getElementById('sendForm');
+    window.openSend = function (btn) {
+      form.action = btn.dataset.action;
+      document.getElementById('sendRev').textContent = btn.dataset.rev;
+      form.elements.subject.value = btn.dataset.subject;
+      form.elements.body.value = btn.dataset.body;
+      if (!form.elements.to.value) form.elements.to.value = modal.dataset.customer;
+      if (!form.elements.cc.value) form.elements.cc.value = modal.dataset.sender;
+      form.querySelector('button[type=submit]').disabled = false;
+      modal.style.display = 'flex';
+    };
+    window.closeSend = function () { modal.style.display = 'none'; };
+    modal.addEventListener('click', e => { if (e.target === modal) closeSend(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSend(); });
+    form.onsubmit = function () { form.querySelector('button[type=submit]').disabled = true; };
+  })();
+</script>
+{% endif %}
 {% endblock %}

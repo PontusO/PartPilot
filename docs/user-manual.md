@@ -747,7 +747,8 @@ A number is `PREFIX-NNNNN-S`:
 - **Prefix** (two digits) is the class, chosen from a group. `98` assemblies, `99` components,
   `97` work and other costs, `96` production tools, `95` software, `90` low-level product
   definitions, `50`–`59` document classes (54 drawings and specifications, 57 production sheets,
-  59 quality documents, and so on), `40` iLabs integrated circuits, `01`–`08` customer products.
+  59 quality documents, and so on), `60` change requests (raised from Documents, never allocated
+  directly), `40` iLabs integrated circuits, `01`–`08` customer products.
 - **Running number** (five digits) identifies the **product family**. Everything belonging to one
   product shares it: `98-00400-1` the assembly, `99-00400-1` its PCB, `54-00400-1` its schematic.
 - **Suffix** distinguishes variants within a prefix and family.
@@ -803,6 +804,53 @@ are fixed; **"Edit"** changes only title, type and notes.
 
 **"Retire"** hides a document from the default lists and is reversible. Retiring a document does
 not retire its article number.
+
+### Sending a document by mail
+
+Admin and purchasing users can mail a revision straight from the document page. Each row of the
+Revisions table has a **"Send"** button (not shown on retired documents — retired documents can't
+be sent). It opens the **Send document** dialog with four fields, all prefilled and editable:
+
+- **To** — the email of the family's customer, when the Article Register family has a customer
+  prefix and a Contacts customer of that name has an email. Otherwise blank. Separate several
+  addresses with commas, semicolons or spaces.
+- **Cc** — your own email address, so you get a copy.
+- **Subject** — `number rev X: title`, e.g. `60-00012-1 rev A: Move connector J7`.
+- **Body** — a short greeting naming the document, signed with your name and Invector Labs.
+
+A file revision goes as an attachment (up to 20 MB; larger files are refused). A link document
+sends the link in the body instead of a file. The mail is sent from the company mailbox; replies
+go to you only when your account has an email address (an admin sets it under **Setup → Users**).
+Without one, the dialog says so and replies go to the shared mailbox.
+
+After sending, the page shows "Sent revision A to …" and the mail is added to the **Sent** list
+below the revisions: when, which revision, To, Cc, subject and who sent it. Everyone who can open
+the document sees the list. If something is wrong (a bad address, an empty subject, mail not set
+up on the server), the dialog stays open with your text kept and says what to fix.
+
+### Change requests
+
+A change request (CR) records one requested change to a frozen baseline. It is a document of class
+`60`, numbered `60-<family>-<n>`, and is created only through this flow (class 60 cannot be
+allocated by hand in the Article Register).
+
+Press **"Raise change request"** on a document page or on a family page. The head is pre-filled
+(project, customer, iLabs contact, date). Fill in **Raised by**, **Priority**, **Decision needed
+by**, **Contract reference**, **Title** (one line, at most 150 characters), the affected baseline
+documents (each document once; several sections go in one row) and the section 1 texts. **Title**,
+**Requested change** and **Raised by** are required; dates are entered as YYYY-MM-DD.
+
+Saving generates the CR form (Word) as revision **A**. Later states of the form are added with
+**Upload new revision**. The **Change request** panel on the document page shows the registered
+details. The status is `Raised` and is not editable in this release.
+
+**"Change requests"** on the Documents page opens the register (number, title, project, raised by,
+date raised, status, decision needed by); tick **show retired** to include retired ones.
+**"Raise change request"** there asks for the family's running number first, then opens the form.
+
+A document that a change request lists as its baseline cannot be deleted while the CR exists:
+retire the document instead, or delete the change request first.
+
 ## Reports
 
 **Reports** are read-only views. The **Stock movement ledger** lists every quantity change with a
@@ -843,11 +891,14 @@ Admin only. Each tool is a tile on the Setup & Tools page.
   off if orders should be confirmed by hand after the acknowledgement goes out.
 - **Pricing settings.** The **Default overhead factor (material → loaded cost)**, 1.30 by default.
   A part's own factor overrides it. This is overhead, not profit.
-- **Users.** Add people with **"Add user"** (username, full name, password, group). Change a user's
+- **Users.** Add people with **"Add user"** (username, full name, **email**, password, group). **"Save email"** sets the address
+  replies go to when that person mails a document (see *Documents → Sending a document by mail*).
+  Change a user's
   group from the dropdown, **"Reset"** a password, **"Deactivate"** an account that should no
   longer sign in (its name stays on past records) and **"Reactivate"** it later. **"Delete"** works
   only for accounts that never signed in. You cannot change or deactivate your own account, nor the
   last admin.
+- **Mail.** Shows the outgoing-mail settings read from the server's .env (server, mailbox, From address, whether the password is set) and whether mail is **Configured**. **"Send test mail"** sends a short test to the address you enter. Documents are mailed with *Documents → "Send"*.
 - **Webshop settings** and **Sync webshop.** Connect the WooCommerce store with a Read/Write API
   key and optionally a **Daily automatic sync time**. **"Preview (no changes)"** shows what a sync
   would do; **"Apply sync"** pulls sales into PartPilot as WOOSALE movements, creates missing

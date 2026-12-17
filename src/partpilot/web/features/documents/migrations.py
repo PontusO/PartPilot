@@ -99,4 +99,26 @@ MIGRATIONS = [
           AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.code = a.code);
         """,
     ),
+    Migration(
+        version=3,
+        name="document_mails",
+        # One row per mail sent for a document revision (written only after the send succeeded).
+        sql="""
+        CREATE TABLE document_mails (
+            id           INTEGER PRIMARY KEY,
+            document_id  INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            revision_id  INTEGER NOT NULL REFERENCES document_revisions(id) ON DELETE CASCADE,
+            rev          TEXT NOT NULL,            -- label at send time, survives relabelling
+            to_addrs     TEXT NOT NULL,            -- comma-joined, as sent
+            cc_addrs     TEXT NOT NULL DEFAULT '',
+            reply_to     TEXT,
+            subject      TEXT NOT NULL,
+            body         TEXT NOT NULL,
+            attachment   TEXT,                     -- filename sent, NULL for a link revision
+            sent_by      TEXT NOT NULL,            -- username
+            sent_at      TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX ix_docmail_document ON document_mails(document_id, sent_at);
+        """,
+    ),
 ]

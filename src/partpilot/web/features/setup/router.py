@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import socket
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -20,6 +21,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from partpilot.config import Settings
+from partpilot import mail
+from partpilot.mail import parse_addresses
 
 from partpilot.fortnox import FortnoxError
 from partpilot.fortnox.client import authorize_url, exchange_code
@@ -67,6 +70,9 @@ TOOLS = [
     {"label": "Users", "url": "/setup/users", "icon": "👤",
      "description": "Add people, set the group (role) they belong to, reset passwords and "
                     "deactivate accounts that should no longer log in."},
+    {"label": "Mail", "url": "/setup/mail", "icon": "✉️",
+     "description": "Outgoing mail for Documents → Send: shows the SMTP settings from .env and "
+                    "sends a test mail."},
     {"label": "Webshop settings", "url": "/setup/webshop", "icon": "🛒",
      "description": "Connect the WooCommerce webshop (store URL + read-only API keys) used to "
                     "pull product stock into PartPilot."},
@@ -151,6 +157,19 @@ def users_page(request: Request):
     return _users_page(request)
 
 
+_EMAIL_ERROR = "Enter one email address, like name@invector.se."
+
+
+def _valid_email(value: str) -> bool:
+    """Empty is allowed (clears the address); otherwise exactly one address."""
+    if not value:
+        return True
+    try:
+        return len(parse_addresses(value)) == 1
+    except ValueError:
+        return False
+
+
 @router.post("/users", response_class=HTMLResponse)
 async def add_user(request: Request):
     require_role(request, SETUP_ROLES)
@@ -160,12 +179,15 @@ async def add_user(request: Request):
     password = form.get("password") or ""
     full_name = (form.get("full_name") or "").strip()
     role = (form.get("role") or "").strip()
+    email = (form.get("email") or "").strip()
     if not username or not password:
         return _users_page(request, error="Username and password are required.", status=400)
     if role not in ROLES:
         return _users_page(request, error=f"Unknown group {role!r}.", status=400)
+    if not _valid_email(email):
+        return _users_page(request, error=_EMAIL_ERROR, status=400)
     try:
-        store.create_user(username, password, role=role, full_name=full_name)
+        store.create_user(username, password, role=role, full_name=full_name, email=email)
     except sqlite3.IntegrityError:
         return _users_page(request, error=f"A user named {username!r} already exists.", status=400)
     return _users_page(request, saved=f"User {username!r} added.")
@@ -189,6 +211,21 @@ async def change_role(request: Request, user_id: int):
                            "promote someone else to admin first.", status=400)
     store.update_role(user_id, role)
     return _users_page(request, saved=f"{target.username} is now in the {role} group.")
+
+
+@router.post("/users/{user_id}/email", response_class=HTMLResponse)
+async def set_user_email(request: Request, user_id: int):
+    require_role(request, SETUP_ROLES)
+    store = request.app.state.store
+    target = store.get_any(user_id)
+    form = await request.form()
+    email = (form.get("email") or "").strip()
+    if target is None:
+        return _users_page(request, error="No such user.", status=404)
+    if not _valid_email(email):
+        return _users_page(request, error=_EMAIL_ERROR, status=400)
+    store.set_email(user_id, email)
+    return _users_page(request, saved=f"Email for {target.username} saved.")
 
 
 @router.post("/users/{user_id}/password", response_class=HTMLResponse)
@@ -801,3 +838,42 @@ async def part_cleanup_run(request: Request):
         repo.set_part_mpn(db, pid, mpn, mfr)
         applied.append((pid, mpn))
     return _cleanup_page(request, summary={"kind": "apply", "applied": applied, "skipped": skipped})
+
+
+def _mail_page(request: Request, user, *, to: str = "", sent: str | None = None,
+               error: str | None = None, status: int = 200):
+    settings = mail.MailSettings.from_env()
+    return request.app.state.templates.TemplateResponse(
+        request, "mail.html",
+        {"settings": settings, "from_display": mail.display_from(settings) if settings.from_addr else "",
+         "to": to or user.email, "sent": sent, "error": error},
+        status_code=status,
+    )
+
+
+@router.get("/mail", response_class=HTMLResponse)
+def mail_page(request: Request):
+    user = require_role(request, SETUP_ROLES)
+    return _mail_page(request, user)
+
+
+@router.post("/mail/test", response_class=HTMLResponse)
+async def mail_test(request: Request):
+    user = require_role(request, SETUP_ROLES)
+    form = await request.form()
+    raw = str(form.get("to") or "")
+    try:
+        addrs = parse_addresses(raw)
+    except ValueError:
+        addrs = []
+    if len(addrs) != 1:
+        return _mail_page(request, user, to=raw, error="Enter one email address.", status=400)
+    try:
+        await run_in_threadpool(
+            mail.send_mail, mail.MailSettings.from_env(), to=addrs, cc=[], reply_to=None,
+            subject="PartPilot test mail",
+            body=f"This is a test mail from PartPilot at {socket.gethostname()}.",
+            attachment=None)
+    except mail.MailError as exc:
+        return _mail_page(request, user, to=raw, error=str(exc), status=502)
+    return _mail_page(request, user, to=raw, sent=f"Test mail sent to {addrs[0]}.")

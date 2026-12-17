@@ -80,7 +80,10 @@
   <div style="display:flex; align-items:baseline; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin-top:1.6rem;">
     <h2 style="font-size:1.05rem; margin:0;">Documents</h2>
     {% if can_edit %}
+    <span style="display:flex; gap:.6rem;">
+    <a class="act-btn" href="/change-requests/new?running_no={{ running_no }}">Raise change request</a>
     <a class="act-btn secondary" href="/documents/new?running_no={{ running_no }}{% if product %}&title={{ product|urlencode }}{% endif %}">＋ New document</a>
+    </span>
     {% endif %}
   </div>
   <p class="note">Controlled documents for this product (drawings, specs, software). Zero-cost
@@ -105,7 +108,7 @@
             {% if d %}
             <button type="button" class="ghost" style="margin-right:.4rem;"
                     onclick="location.href='/documents/{{ d.id }}{{ '/edit' if can_edit else '' }}'">{{ 'Edit document' if can_edit else 'Open document' }}</button>
-            {% elif can_edit %}
+            {% elif can_edit and e.prefix != '60' %}
             <button type="button" class="ghost" style="margin-right:.4rem;"
                     onclick="location.href='/documents/new?code={{ e.code|urlencode }}{% if e.product %}&title={{ e.product|urlencode }}{% endif %}'">Create document</button>
             {% endif %}

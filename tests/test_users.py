@@ -133,3 +133,26 @@ def test_self_service_password_change(app):
                      data={"current": "pw", "new_password": "newpw", "confirm": "newpw"})
     assert ok.status_code == 200 and "changed" in ok.text.lower()
     assert _login(TestClient(app), "buyer1", "newpw").status_code == 303
+
+
+def test_add_user_with_email_and_edit_it(app):
+    admin = TestClient(app); _login(admin, "boss", "pw")
+    r = admin.post("/setup/users", data={"username": "anna", "password": "pw", "full_name": "Anna",
+                                         "role": "purchasing", "email": "anna@invector.se"})
+    assert r.status_code == 200 and "anna@invector.se" in r.text
+    uid = next(u.id for u in app.state.store.list_users() if u.username == "anna")
+    r = admin.post(f"/setup/users/{uid}/email", data={"email": "a.svensson@invector.se"})
+    assert r.status_code == 200 and "Email for anna saved." in r.text
+    assert app.state.store.get(uid).email == "a.svensson@invector.se"
+    r = admin.post(f"/setup/users/{uid}/email", data={"email": "not-an-address"})
+    assert r.status_code == 400 and "Enter one email address, like name@invector.se." in r.text
+    r = admin.post(f"/setup/users/{uid}/email", data={"email": "a@x.se, b@y.se"})
+    assert r.status_code == 400
+    r = admin.post(f"/setup/users/{uid}/email", data={"email": ""})
+    assert r.status_code == 200 and app.state.store.get(uid).email == ""
+
+
+def test_email_edit_is_admin_only(app):
+    buyer = TestClient(app); _login(buyer, "buyer1", "pw")
+    uid = next(u.id for u in app.state.store.list_users() if u.username == "buyer1")
+    assert buyer.post(f"/setup/users/{uid}/email", data={"email": "x@y.se"}, follow_redirects=False).status_code == 403

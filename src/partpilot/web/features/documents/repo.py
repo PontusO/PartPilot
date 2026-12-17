@@ -11,19 +11,23 @@ from __future__ import annotations
 
 from ...core.db import Database
 from ...core import HomeStat, recent_entries
+from ..article_register.codes import CHANGE_REQUEST_PREFIX
 
 # The document classes a document may be filed under: the Article Register 'document' category
 # (prefixes 50–59) plus '95' (software / source code, which is always a link).
 SOFTWARE_PREFIX = "95"
 
 
-def document_prefixes(db: Database) -> list[dict]:
+def document_prefixes(db: Database, *, creatable: bool = False) -> list[dict]:
     """Prefixes a document can be filed under, for the create form: the 'document' category plus the
-    software prefix. Reuses the Article Register reference table so the two stay in sync."""
+    software prefix. ``creatable=True`` drops the change-request class (only its own flow files
+    those); the default includes it for list filters. Reuses the Article Register reference table so the two stay in sync."""
     from ..article_register import repo as ar_repo
 
     rows = ar_repo.list_prefixes(db, active_only=True)
     picked = [r for r in rows if r["category"] == "document" or r["code"] == SOFTWARE_PREFIX]
+    if creatable:
+        picked = [r for r in picked if r["code"] != CHANGE_REQUEST_PREFIX]
     picked.sort(key=lambda r: r["code"])
     return picked
 
@@ -228,6 +232,55 @@ def delete_document(db: Database, document_id: int) -> list[str]:
         conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
         conn.commit()
     return paths
+
+
+def record_mail(db: Database, *, document_id: int, revision_id: int, rev: str, to_addrs: str,
+                cc_addrs: str, reply_to: str | None, subject: str, body: str,
+                attachment: str | None, sent_by: str) -> int:
+    """Log a mail that was sent for a document revision; returns the new row id."""
+    with db.connect() as conn:
+        cur = conn.execute(
+            """INSERT INTO document_mails
+                   (document_id, revision_id, rev, to_addrs, cc_addrs, reply_to, subject, body,
+                    attachment, sent_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (document_id, revision_id, rev, to_addrs, cc_addrs, reply_to, subject, body,
+             attachment, sent_by))
+        conn.commit()
+        return cur.lastrowid
+
+
+def list_mails(db: Database, document_id: int) -> list[dict]:
+    """Mails sent for a document, newest first."""
+    with db.connect() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM document_mails WHERE document_id = ? ORDER BY sent_at DESC, id DESC",
+            (document_id,))]
+
+
+def get_mail(db: Database, document_id: int, mail_id: int) -> dict | None:
+    """One sent mail, only if it belongs to ``document_id``."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM document_mails WHERE id = ? AND document_id = ?",
+            (mail_id, document_id)).fetchone()
+    return dict(row) if row else None
+
+
+def customer_email(db: Database, running_no: int) -> str:
+    """Email of the customer contact for a family (matched by name, case-insensitively), or ''."""
+    from ..change_requests import repo as cr_repo  # lazy: registered after documents
+    ctx = cr_repo.family_context(db, running_no)
+    if not ctx or not ctx.get("customer"):
+        return ""
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT email FROM contacts WHERE kind = 'customer' AND LOWER(name) = LOWER(?) ORDER BY id",
+            (ctx["customer"],)).fetchall()
+    for r in rows:
+        if (r["email"] or "").strip():
+            return r["email"].strip()
+    return ""
 
 
 def home_stats(db: Database) -> list[HomeStat]:

@@ -17,10 +17,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
+from .... import mail
 from ...auth import PURCHASE_ROLES
 from ...core.deps import require_role, require_user
 from ..article_register import repo as ar_repo
-from ..article_register.codes import article_code
+from ..article_register.codes import CHANGE_REQUEST_PREFIX, article_code
 from . import repo
 from .repo import SOFTWARE_PREFIX
 
@@ -33,6 +34,7 @@ DELETE_ROLES = frozenset({"admin"})
 # allow-list; safety comes from never executing the bytes, forcing an attachment download, sanitizing
 # the stored name, and this hard size cap.
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB
+MAX_MAIL_BYTES = 20 * 1024 * 1024  # 20 MB attachment cap for Send
 _INCOMING = "_incoming"  # staging dir for create uploads (before a document id exists)
 
 
@@ -133,7 +135,7 @@ def _render_form(request: Request, *, values: dict, error=None, status=400):
     db = request.app.state.database
     return request.app.state.templates.TemplateResponse(
         request, "document_form.html",
-        {"prefixes": repo.document_prefixes(db), "next_running_no": ar_repo.next_running_no(db),
+        {"prefixes": repo.document_prefixes(db, creatable=True), "next_running_no": ar_repo.next_running_no(db),
          "software_prefix": SOFTWARE_PREFIX, "values": values, "error": error},
         status_code=status)
 
@@ -203,6 +205,9 @@ async def create(request: Request):
             return _render_form(request, values=values, error="That article number looks malformed.")
         prefix, running_no = m.group(1), int(m.group(2))
         values["prefix"] = prefix
+        if prefix == CHANGE_REQUEST_PREFIX:
+            return _render_form(request, values=values, error=
+                                "Change requests are raised from a document or family page, not created here.")
         if not repo.article_code_exists(db, bound_code):
             return _render_form(request, values=values,
                                 error=f"{bound_code} is not an allocated article number.")
@@ -212,7 +217,7 @@ async def create(request: Request):
         code = bound_code
         allocate = False
     else:
-        allowed = {p["code"] for p in repo.document_prefixes(db)}
+        allowed = {p["code"] for p in repo.document_prefixes(db, creatable=True)}
         if not prefix or prefix not in allowed:
             return _render_form(request, values=values, error="Pick a document class (prefix).")
         if mode == "existing":
@@ -270,16 +275,56 @@ async def create(request: Request):
 
 # ---- detail / edit ----
 
-@router.get("/{document_id}", response_class=HTMLResponse)
-def detail(request: Request, document_id: int):
-    user = require_user(request)
-    doc = repo.get_document(request.app.state.database, document_id)
-    if doc is None:
-        return _not_found(request)
+def _mail_prefill(doc: dict, rev: dict, user) -> dict:
+    """Default subject and body for mailing one revision of ``doc``."""
+    head = f"{doc['code']} rev {rev['rev']}"
+    if rev.get("rel_path"):
+        middle = f"Please find attached {head} – {doc['title']}."
+    else:
+        middle = f"{head} – {doc['title']} is available at {rev.get('external_url') or ''}."
+    sign = user.full_name or user.username
+    return {"subject": f"{head}: {doc['title']}",
+            "body": f"Hello,\n\n{middle}\n\nBest regards,\n{sign}\nInvector Labs"}
+
+
+def _render_detail(request: Request, doc: dict, user, *, status: int = 200, sent_mail=None,
+                   mail_error: str | None = None, mail_open_rev: int | None = None,
+                   mail_values: dict | None = None):
+    """The document page; the send route re-renders it with the dialog open on an error."""
+    from ..change_requests import repo as cr_repo  # lazy: registered after documents
+    db = request.app.state.database
+    can_edit = user.role in WRITE_ROLES
+    settings = mail.MailSettings.from_env()
     return request.app.state.templates.TemplateResponse(
         request, "document_detail.html",
         {"doc": doc, "suggest_rev": _suggest_rev(doc),
-         "can_edit": user.role in WRITE_ROLES, "can_delete": user.role in DELETE_ROLES})
+         "change_request": cr_repo.get_for_document(db, doc["id"]),
+         "can_raise": can_edit and doc["prefix"] != CHANGE_REQUEST_PREFIX and not doc["retired"],
+         "can_edit": can_edit, "can_delete": user.role in DELETE_ROLES,
+         "mail_configured": settings.configured,
+         "mail_from": settings.from_addr if settings.configured else "",
+         "sender_email": user.email, "customer_email": repo.customer_email(db, doc["running_no"]),
+         "mails": repo.list_mails(db, doc["id"]),
+         "prefills": {r["id"]: _mail_prefill(doc, r, user) for r in doc["revisions"]},
+         "sent_mail": sent_mail, "mail_error": mail_error, "mail_open_rev": mail_open_rev,
+         "mail_values": mail_values or {}},
+        status_code=status)
+
+
+@router.get("/{document_id}", response_class=HTMLResponse)
+def detail(request: Request, document_id: int, sent: str | None = None):
+    user = require_user(request)
+    db = request.app.state.database
+    doc = repo.get_document(db, document_id)
+    if doc is None:
+        return _not_found(request)
+    sent_mail = None
+    if sent:
+        try:
+            sent_mail = repo.get_mail(db, document_id, int(sent))
+        except (ValueError, OverflowError):  # junk or out-of-range id: no flash
+            sent_mail = None
+    return _render_detail(request, doc, user, sent_mail=sent_mail)
 
 
 @router.get("/{document_id}/edit", response_class=HTMLResponse)
@@ -384,6 +429,74 @@ def download(request: Request, document_id: int, revision_id: int):
         headers={"Content-Disposition": f'attachment; filename="{rev["filename"] or target.name}"'})
 
 
+@router.post("/{document_id}/revisions/{revision_id}/send", response_class=HTMLResponse)
+async def send(request: Request, document_id: int, revision_id: int):
+    user = require_role(request, WRITE_ROLES)
+    db = request.app.state.database
+    documents_dir: Path = request.app.state.documents_dir
+    doc = repo.get_document(db, document_id)
+    rev = repo.get_revision(db, document_id, revision_id)
+    if doc is None or rev is None:
+        return _not_found(request)
+    form = await request.form()
+    values = {k: str(form.get(k) or "") for k in ("to", "cc", "subject", "body")}
+
+    def fail(message: str, status: int = 400):
+        return _render_detail(request, doc, user, status=status, mail_error=message,
+                              mail_open_rev=revision_id, mail_values=values)
+
+    if doc["retired"]:
+        return fail("Retired documents can't be sent.")
+    try:
+        to = mail.parse_addresses(values["to"])
+        if not to:
+            return fail("Enter at least one recipient address.")
+        cc = mail.parse_addresses(values["cc"])
+    except ValueError as exc:
+        return fail(str(exc))
+    subject = " ".join(values["subject"].split())  # strip, and fold CR/LF so no header injection
+    if not subject:
+        return fail("Give the mail a subject.")
+    if len(subject) > 200:
+        return fail("Keep the subject to 200 characters.")
+    settings = mail.MailSettings.from_env()
+    if not settings.configured:
+        return fail("Mail isn't configured — set SMTP_HOST, MAIL_FROM and SMTP_PASSWORD in .env "
+                    "(Setup → Mail shows the current state).")
+    attachment = None
+    if rev["rel_path"]:
+        target = (documents_dir / rev["rel_path"]).resolve()
+
+        def load():
+            if not target.is_relative_to(documents_dir.resolve()) or not target.is_file():
+                return None, None
+            size = target.stat().st_size
+            return size, (target.read_bytes() if size <= MAX_MAIL_BYTES else None)
+
+        size, data = await run_in_threadpool(load)
+        if size is None:
+            return fail(f"The file for revision {rev['rev']} is missing on disk.")
+        if data is None:
+            return fail(f"The file is {size / 1048576:.1f} MB; mails are limited to "
+                        f"{MAX_MAIL_BYTES // 1048576} MB.")
+        attachment = mail.Attachment(
+            filename=rev["filename"] or target.name, data=data,
+            content_type=rev["content_type"] or "application/octet-stream")
+    reply_to = user.email or None
+    try:
+        await run_in_threadpool(
+            mail.send_mail, settings, to=to, cc=cc, reply_to=reply_to, subject=subject,
+            body=values["body"], attachment=attachment)
+    except mail.MailError as exc:
+        return fail(str(exc), status=502)
+    mail_id = repo.record_mail(
+        db, document_id=document_id, revision_id=revision_id, rev=rev["rev"],
+        to_addrs=", ".join(to), cc_addrs=", ".join(cc), reply_to=reply_to, subject=subject,
+        body=values["body"], attachment=attachment.filename if attachment else None,
+        sent_by=user.username)
+    return RedirectResponse(f"/documents/{document_id}?sent={mail_id}", status_code=303)
+
+
 # ---- lifecycle ----
 
 @router.post("/{document_id}/retire", response_class=HTMLResponse)
@@ -405,6 +518,11 @@ async def delete(request: Request, document_id: int):
     doc = repo.get_document(db, document_id)
     if doc is None:
         return _not_found(request)
+    from ..change_requests import repo as cr_repo  # lazy: registered after documents
+    blockers = cr_repo.blocking_change_requests(db, document_id)
+    if blockers:
+        return _error(request, f"Referenced by change request {', '.join(blockers)}. "
+                      "Retire the document instead, or delete the change request first.", 400)
     repo.delete_document(db, document_id)  # revision rows cascade
     # Remove the on-disk folder after the DB delete; a failure here is non-fatal (orphan bytes only).
     await run_in_threadpool(shutil.rmtree, documents_dir / str(document_id), True)
