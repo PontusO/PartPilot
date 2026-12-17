@@ -6,6 +6,7 @@ from partpilot.web.features.article_register import feature as article_register_
 from partpilot.web.features.article_register import repo as ar_repo
 from partpilot.web.features.article_register.codes import article_code
 from partpilot.web.features.catalog import feature as catalog_feature
+from partpilot.web.features.change_requests import feature as change_requests_feature
 from partpilot.web.features.contacts import feature as contacts_feature
 from partpilot.web.features.documents import feature as documents_feature
 from partpilot.web.features.documents import repo
@@ -16,7 +17,8 @@ def db(tmp_path):
     database = Database(tmp_path / "a.db")
     reg = FeatureRegistry()
     # production order: catalog + article_register own the tables documents soft-joins by code.
-    reg.register(catalog_feature, contacts_feature, article_register_feature, documents_feature)
+    reg.register(catalog_feature, contacts_feature, article_register_feature, documents_feature,
+                 change_requests_feature)
     database.apply_migrations(reg)
     return database
 
@@ -179,3 +181,49 @@ def test_delete_returns_file_paths_and_cascades(db):
     assert repo.get_document(db, doc_id) is None
     with db.connect() as conn:  # revisions cascaded
         assert conn.execute("SELECT COUNT(*) FROM document_revisions").fetchone()[0] == 0
+
+
+def _doc_with_rev(db, prefix="54"):
+    rn, code = _alloc(db, prefix)
+    doc_id = repo.create_document(db, code=code, running_no=rn, prefix=prefix, title="Schematic",
+                                  storage_kind="file", created_by="buyer")
+    rev_id = repo.add_file_revision(db, doc_id, rev="A", filename="sch.pdf", rel_path=f"{doc_id}/x.pdf",
+                                    byte_size=4, content_type="application/pdf", uploaded_by="buyer")
+    return doc_id, rev_id, rn
+
+
+def test_record_and_list_mails(db):
+    doc_id, rev_id, _ = _doc_with_rev(db)
+    assert repo.list_mails(db, doc_id) == []
+    m1 = repo.record_mail(db, document_id=doc_id, revision_id=rev_id, rev="A", to_addrs="a@kund.se",
+                          cc_addrs="", reply_to=None, subject="S1", body="B1", attachment="sch.pdf", sent_by="buyer")
+    m2 = repo.record_mail(db, document_id=doc_id, revision_id=rev_id, rev="A", to_addrs="a@kund.se, b@kund.se",
+                          cc_addrs="me@x.se", reply_to="me@x.se", subject="S2", body="B2", attachment=None, sent_by="boss")
+    rows = repo.list_mails(db, doc_id)
+    assert [r["id"] for r in rows] == [m2, m1] and rows[0]["cc_addrs"] == "me@x.se" and rows[1]["attachment"] == "sch.pdf"
+    assert repo.get_mail(db, doc_id, m1)["subject"] == "S1"
+    assert repo.get_mail(db, doc_id + 1, m1) is None
+
+
+def test_mails_are_deleted_with_the_document(db):
+    doc_id, rev_id, _ = _doc_with_rev(db)
+    repo.record_mail(db, document_id=doc_id, revision_id=rev_id, rev="A", to_addrs="a@kund.se", cc_addrs="",
+                     reply_to=None, subject="S", body="B", attachment=None, sent_by="buyer")
+    repo.delete_document(db, doc_id)
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM document_mails").fetchone()[0] == 0
+
+
+def test_customer_email_from_family_customer_contact(db):
+    from partpilot.web.features.contacts import repo as contacts_repo
+    doc_id, _, rn = _doc_with_rev(db)
+    assert repo.customer_email(db, rn) == ""                       # no customer line in the family yet
+    # prefix 06 is the seeded customer-category prefix labelled "miThings"
+    ar_repo.create_entry(db, prefix="06", running_no=rn, suffix=1, product="GW motherboard")
+    assert repo.customer_email(db, rn) == ""                       # customer known, no contact with an email
+    contacts_repo.create_contact(db, {"kind": "customer", "name": "MITHINGS", "email": ""})
+    contacts_repo.create_contact(db, {"kind": "supplier", "name": "miThings", "email": "sales@mithings.se"})
+    assert repo.customer_email(db, rn) == ""                       # supplier kind and empty email don't count
+    contacts_repo.create_contact(db, {"kind": "customer", "name": "mithings", "email": "orders@mithings.se"})
+    assert repo.customer_email(db, rn) == "orders@mithings.se"     # case-insensitive name match
+    assert repo.customer_email(db, 99999) == ""
