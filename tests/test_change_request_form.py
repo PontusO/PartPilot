@@ -16,8 +16,8 @@ def _form(**over):
     return ChangeRequestForm(**base)
 
 
-def test_template_is_rev_d():
-    assert CR_TEMPLATE.name.endswith("RevD.docx") and CR_TEMPLATE.exists()
+def test_template_is_rev_e():
+    assert CR_TEMPLATE.name.endswith("RevE.docx") and CR_TEMPLATE.exists()
 
 
 def test_head_and_section_1_are_filled():
@@ -29,7 +29,7 @@ def test_head_and_section_1_are_filled():
         assert s in t, s
     assert "Name and company" not in t           # hint replaced
     assert "CR number: 60-00123-2" in t           # header underscores replaced
-    assert "Rev D." in t and "Rev C." not in t    # footer names the template revision
+    assert "Rev E." in t and "Rev D." not in t    # footer names the template revision
     assert "☑ Normal" in t and "☐ Urgent" in t and "☑ Raised" in t
 
 
@@ -75,3 +75,23 @@ def test_head_carries_the_cr_revision_and_its_date():
     head = docx.Document(io.BytesIO(fill_change_request(
         _form(revision="B", revision_date="2027-01-20")))).tables[0]
     assert [c.text for c in head.rows[1].cells] == ["Revision", "B", "Revision date", "2027-01-20"]
+
+
+def test_revision_history_sits_between_the_head_and_section_1():
+    import io
+    import docx
+    from docx.oxml.ns import qn
+    d = docx.Document(io.BytesIO(fill_change_request(_form())))
+    body = list(d.element.body.iterchildren())
+    texts = ["".join(t.text or "" for t in el.iter(qn("w:t"))).strip() for el in body]
+    label = texts.index("Revision history")
+    assert body[label - 1] is d.tables[0]._tbl                       # right after the head table
+    assert body[label + 1] is d.tables[1]._tbl                       # the history table follows the label
+    assert texts[label + 2].startswith("1") and "Requested change" in texts[label + 2]
+    rows = [[c.text for c in r.cells] for r in d.tables[1].rows]
+    assert rows == [["Revision", "Date", "Description of change"], ["A", "2026-12-15", "First issue."]]
+    d = docx.Document(io.BytesIO(fill_change_request(
+        _form(revision="B", revision_date="2027-01-20", revision_description="Section 2 added."))))
+    assert [c.text for c in d.tables[1].rows[1].cells] == ["B", "2027-01-20", "Section 2 added."]
+    # the template's own history at the end is untouched
+    assert [c.text for c in d.tables[-1].rows[1].cells] == ["Rev A", "2026-12-15", "First issue."]

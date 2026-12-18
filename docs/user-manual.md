@@ -841,7 +841,9 @@ documents (each document once; several sections go in one row) and the section 1
 **Requested change** and **Raised by** are required; dates are entered as YYYY-MM-DD.
 
 Saving generates the CR form (Word) as revision **A**; the form's head shows that revision and its
-date next to the CR number. Later states of the form are added with **Upload new revision**. The **Change request** panel on the document page shows the registered
+date next to the CR number, and the **Revision history** table under the head (revision, date,
+description of change) opens with the line "A — date raised — First issue.". Later states of the
+form are added with **Upload new revision**; add their line to that table in the Word file. The **Change request** panel on the document page shows the registered
 details. The status is `Raised` and is not editable in this release. A baseline document's own page
 lists every change request that names it under **Change requests** (number, title, status,
 priority, date raised, baseline revision and section); the number links to the CR's page.

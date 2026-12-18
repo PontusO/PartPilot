@@ -1,4 +1,4 @@
-"""Fill the head and section 1 of the iLabs Change Request form (Word template, Rev B).
+"""Fill the head, revision history and section 1 of the iLabs Change Request form (Word template, Rev E).
 
 Pure module: a dataclass in, .docx bytes out. Everything is located by label text, never by table
 index, so a re-laid-out template keeps working as long as the labels survive.
@@ -14,10 +14,12 @@ from pathlib import Path
 
 import docx
 import docx.shared
+import docx.table
+from docx.oxml.ns import qn
 
 from ....config import PROJECT_ROOT
 
-CR_TEMPLATE: Path = PROJECT_ROOT / "templates" / "documents" / "iLabs_Change_Request_Form_RevD.docx"
+CR_TEMPLATE: Path = PROJECT_ROOT / "templates" / "documents" / "iLabs_Change_Request_Form_RevE.docx"
 
 
 @dataclass
@@ -48,6 +50,7 @@ class ChangeRequestForm:
     attachments_note: str | None
     revision: str = "A"                 # the CR document's own revision label, shown in the head
     revision_date: str | None = None    # ISO date of that revision; defaults to date_raised
+    revision_description: str = "First issue."   # the revision's line in the document's revision history
 
 
 def _drop_hint_style(run) -> None:
@@ -130,6 +133,22 @@ def _fill_baseline(doc, baseline_docs: list[BaselineDoc]) -> None:
             _set_text(cell, value)
 
 
+def _fill_revision_history(doc, revision: str, date: str, description: str) -> None:
+    """Fill the first row of the document's own revision history: the table right after the
+    'Revision history' label (the template's own history, at the end, is labelled differently)."""
+    body = doc.element.body
+    for el in body.iterchildren():
+        if el.tag == qn("w:p") and "".join(t.text or "" for t in el.iter(qn("w:t"))).strip() == "Revision history":
+            tbl = el.getnext()
+            if tbl is None or tbl.tag != qn("w:tbl"):
+                break
+            table = docx.table.Table(tbl, doc)
+            for cell, value in zip(table.rows[1].cells, (revision, date, description)):
+                _set_text(cell, value)
+            return
+    raise LookupError("change request template: no 'Revision history' table")
+
+
 def _fill_header(doc, cr_number: str) -> None:
     for section in doc.sections:
         for para in section.header.paragraphs:
@@ -160,6 +179,7 @@ def fill_change_request(data: ChangeRequestForm, template: Path = CR_TEMPLATE) -
         _set_text(_section_body(doc, label), value)
 
     _fill_baseline(doc, data.baseline_docs)
+    _fill_revision_history(doc, data.revision, data.revision_date or data.date_raised, data.revision_description)
     _tick(doc, "☐ Normal", ["Urgent" if data.priority == "urgent" else "Normal"])
     _tick(doc, "☐ Raised", ["Raised"])
     _fill_header(doc, data.cr_number)
